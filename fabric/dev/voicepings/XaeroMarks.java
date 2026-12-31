@@ -1,7 +1,6 @@
 package dev.voicepings;
 
 import java.util.List;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import xaero.common.minimap.waypoints.Waypoint;
@@ -29,12 +28,13 @@ final class XaeroMarks {
         refresh();
     }
 
-    static void show(ClientLevel level, List<Mark> marks) {
+    static void show(List<Mark> marks) {
         if (marks.isEmpty()) { clear(); return; }
         var session = BuiltInHudModules.MINIMAP.getCurrentSession();
         if (session == null || session.getWorldState().getAutoWorldPath() == null) { clear(); return; }
-        var world = session.getWorldManager().getCurrentWorld();
-        if (world == null || !level.dimension().equals(world.getDimId())) { clear(); return; }
+        // Use the actual world, not a manually selected map. Xaero's dimId may be null.
+        var world = session.getWorldManager().getAutoWorld();
+        if (world == null) { clear(); return; }
         var current = world.getContainer().getThirdPartyWaypointManager().get(ORIGIN);
         if (current != layer) { clear(); layer = current; }
         if (shown.equals(marks) && layer.getCount() == marks.size()) return;

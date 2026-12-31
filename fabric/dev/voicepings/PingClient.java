@@ -49,7 +49,7 @@ public final class PingClient implements ClientModInitializer {
             if (level != mc.level || !frame.enabled() || System.nanoTime() - received > 6_000_000_000L) {
                 if (level != null || frame.enabled()) reset();
             } else if (level != null) {
-                XaeroMarks.show(level, frame.marks());
+                XaeroMarks.show(frame.marks());
             }
         });
     }
