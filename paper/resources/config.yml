@@ -1,0 +1,7 @@
+# Параметры применяются при перезапуске сервера.
+lifetime-seconds: 15
+aim-distance: 96
+cooldown-ms: 600
+max-per-player: 3
+# Координаты для участников без VoicePings или в другом мире.
+actionbar-fallback: true

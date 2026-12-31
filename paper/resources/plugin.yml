@@ -1,0 +1,13 @@
+name: VoicePings
+main: dev.voicepings.VoicePings
+version: 1.0.0
+api-version: '26.3'
+depend: [voicechat]
+commands:
+  vping:
+    description: Отметить цель для группы Simple Voice Chat
+    usage: /vping [clear]
+    permission: voicepings.use
+permissions:
+  voicepings.use:
+    default: true
