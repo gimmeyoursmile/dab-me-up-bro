@@ -28,8 +28,8 @@ public final class PingClient implements ClientModInitializer {
             });
         }
     }
-    private static final Packet.Type<Packet> CLICK = CustomPacketPayload.createType(REQUEST);
-    private static final Packet.Type<Packet> UPDATE = CustomPacketPayload.createType(SYNC);
+    private static final Packet.Type<Packet> CLICK = new Packet.Type<>(Identifier.parse(REQUEST));
+    private static final Packet.Type<Packet> UPDATE = new Packet.Type<>(Identifier.parse(SYNC));
     private static ClientLevel level;
     private static Frame frame = Frame.OFF;
     private static long received;
