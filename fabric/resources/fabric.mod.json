@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "voicepings",
+  "version": "1.0.0",
+  "name": "VoicePings",
+  "description": "Temporary Xaero waypoints for your Simple Voice Chat group",
+  "environment": "client",
+  "entrypoints": {"client": ["dev.voicepings.PingClient"]},
+  "mixins": ["voicepings.mixins.json"],
+  "depends": {
+    "minecraft": "26.3.x",
+    "java": ">=25",
+    "fabricloader": ">=0.19.3",
+    "fabric-api": ">=0.170.0",
+    "xaerominimap": ">=26.6.3",
+    "xaeroworldmap": ">=1.47.3"
+  },
+  "recommends": {"voicechat": ">=2.6.27"}
+}
