@@ -6,6 +6,7 @@ import static dev.voicepings.Wire.*;
 
 class Checks {
     public static void main(String[] args) throws IOException {
+        coop();
         var here = new Point(-19000, UNKNOWN_Y, 12345);
         assert readRequest(request(null)) == null;
         assert readRequest(request(here)).equals(here);
@@ -40,5 +41,44 @@ class Checks {
         assert board.update(150, members, ping -> moved).get(room).size() == 2;
         assert board.update(151, Map.of(), ping -> moved).isEmpty();
         System.out.println("OK: group isolation, dimensions, leaving, mob movement, expiry, limits, protocol");
+    }
+
+    static void coop() throws IOException {
+        var group = UUID.randomUUID();
+        assert CoopRules.allyInReach(group,group,true,625);
+        assert !CoopRules.allyInReach(group,group,true,625.01);
+        assert !CoopRules.allyInReach(null,null,true,0);
+        assert !CoopRules.allyInReach(group,UUID.randomUUID(),true,9);
+        assert !CoopRules.allyInReach(group,group,false,9);
+        assert CoopRules.action(1,false) == CoopRules.Action.CLAP;
+        assert CoopRules.action(1.5,true) == CoopRules.Action.PULL;
+        assert CoopRules.action(3.5,true) == CoopRules.Action.PULL;
+        assert CoopRules.action(3.51,true) == CoopRules.Action.NONE;
+        assert CoopRules.action(2,false) == CoopRules.Action.NONE;
+        assert CoopRules.action(-2,true) == CoopRules.Action.NONE;
+        var clock = new CoopRules.Clock();
+        for (int i=0;i<19;i++) clock.tick(false);
+        assert clock.grace == 1;
+        clock.tick(false);
+        assert clock.grace == 0;
+        for (int i=0;i<69;i++) assert clock.tick(true)==CoopRules.Clock.Result.ACTIVE;
+        assert clock.left==980;
+        clock.tick(false);
+        assert clock.progress==0 && clock.left==979;
+        for (int i=0;i<978;i++) assert clock.tick(false)==CoopRules.Clock.Result.ACTIVE;
+        for (int i=0;i<69;i++) assert clock.tick(true)==CoopRules.Clock.Result.ACTIVE;
+        assert clock.left==1 && clock.tick(true)==CoopRules.Clock.Result.SAVED;
+        var bleed = new CoopRules.Clock();
+        for (int i=0;i<999;i++) assert bleed.tick(false)==CoopRules.Clock.Result.ACTIVE;
+        assert bleed.tick(false)==CoopRules.Clock.Result.DEAD;
+        var sos = new Frame(true,List.of(new Mark(-42,new Point(43,60,-157),"Ally",CoopWire.SOS)));
+        assert decode(encode(sos)).equals(sos);
+        for (var kind : CoopWire.Kind.values()) {
+            var e = new CoopWire(kind,1,2,990,57);
+            assert CoopWire.read(e.encode()).equals(e);
+        }
+        assert CoopWire.read(new byte[15]) == null;
+        assert CoopWire.read(new CoopWire(CoopWire.Kind.BLEED,0,1,-1,70).encode()) == null;
+        System.out.println("OK: rescue boundaries, eligibility, ledge, grace, interrupted revive, final tick, SOS and effects");
     }
 }
