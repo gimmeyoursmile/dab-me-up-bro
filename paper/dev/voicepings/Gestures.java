@@ -108,7 +108,7 @@ final class Gestures implements Listener {
             if (context(q,p) != response.action) { withdraw(p); return false; }
             withdraw(p);
             if (response.action == CoopRules.Action.CLAP) {
-                if (fx.features.dabQte) trials.dab(q,p); else clap(q,p,Challenge.Outcome.PLAIN,30,0);
+                if (fx.features.dabQte) trials.dab(q,p); else clap(q,p,Challenge.Outcome.PLAIN,30);
             } else if (fx.features.pullQte || fx.features.chains) trials.lift(q,p);
             else pull(q,p);
             return true;
@@ -135,12 +135,13 @@ final class Gestures implements Listener {
     static boolean supported(Player p) {
         return p.collidesAt(p.getLocation().subtract(0,.08,0));
     }
-    void clap(Player a, Player b, Challenge.Outcome result, int power, int streak) {
+    void clap(Player a, Player b, Challenge.Outcome result, int power) {
         a.lookAt(b, LookAnchor.EYES, LookAnchor.EYES);
         b.lookAt(a, LookAnchor.EYES, LookAnchor.EYES);
         active.add(new Pair(a,b,CoopRules.Action.CLAP,now+20,null));
         for (Player p : List.of(a,b)) {
-            p.swingMainHand();
+            int streak=trials.streak(p);
+            if (fx.features.animations) p.swingMainHand();
             if (result==Challenge.Outcome.PERFECT && fx.features.regen) p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION,50,0));
             p.sendActionBar(Component.text(switch(result) {
                 case PLAIN -> "Дай пять!";

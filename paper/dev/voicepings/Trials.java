@@ -4,6 +4,8 @@ import java.util.*;
 import net.kyori.adventure.text.Component;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.util.Vector;
@@ -27,7 +29,7 @@ final class Trials {
         final Set<Player> jumping=new HashSet<>();
         final List<Location> slots=new ArrayList<>();
         final Challenge.Rhythm rhythm=new Challenge.Rhythm();
-        int mode, deadline, goal, taps, inviteEnd, start;
+        int mode, deadline, goal, taps, inviteEnd;
         Player invite;
         UUID group;
         Session(Player p,int mode,int end) { anchor=p; this.mode=mode; deadline=end; }
@@ -105,7 +107,7 @@ final class Trials {
         Session s=playing.get(p);
         if (s==null) return;
         if (!pressed) s.jumping.remove(p);
-        else if (s.jumping.add(p) && !p.getListeningPluginChannels().contains(DISPLAY)) tap(p);
+        else if (s.jumping.add(p)) tap(p);
     }
     void tap(Player p) {
         Session s=playing.get(p);
@@ -118,7 +120,7 @@ final class Trials {
         }
     }
     private void reel(Session s) {
-        s.mode=REEL; s.start=now; s.deadline=now+32;
+        s.mode=REEL; s.deadline=now+32;
         fx.scene(CoopWire.Kind.PULL,s.anchor,s.links.getFirst(),24);
     }
     private boolean clear(Player p,Location from,Location to) {
@@ -188,7 +190,11 @@ final class Trials {
             } else {
                 if (s.inviteEnd<=now) s.invite=null;
                 if (s.mode==ANCHOR && now>=s.deadline) begin(s);
-                if (now>=s.deadline || !motion(s)) { close(s); continue; }
+                if (now>=s.deadline || !motion(s)) {
+                    close(s);
+                    s.anchor.sendActionBar(Component.text("Сорвались! Дайте руку ещё раз"));
+                    continue;
+                }
             }
             if (now%2==0 && playing.containsKey(s.anchor)) display(s);
         }
@@ -197,7 +203,7 @@ final class Trials {
         int remaining=s.deadline-now;
         if (s.mode==DAB) {
             for (Player p:List.of(s.anchor,s.last())) {
-                int power=s.rhythm.power;
+                int power=s.rhythm.peak>=RED ? Math.max(RED,s.rhythm.power) : s.rhythm.power;
                 String line="Дэб • Прыжок • "+power+"% [45–70] • "+((remaining+19)/20)+" с";
                 fx.meter(p,DAB,remaining,power,100,streaks.getOrDefault(p.getUniqueId(),0),line);
             }
@@ -215,27 +221,25 @@ final class Trials {
         Player a=s.anchor, b=s.last();
         var outcome=s.rhythm.result();
         close(s);
-        int streak=0;
         for (Player p:List.of(a,b)) {
             if (config.streak && outcome==Challenge.Outcome.PERFECT) {
-                int n=streaks.merge(p.getUniqueId(),1,(x,y)->Math.min(9999,x+y));
-                streak=streak==0?n:Math.min(streak,n);
+                streaks.merge(p.getUniqueId(),1,(x,y)->Math.min(9999,x+y));
             } else streaks.remove(p.getUniqueId());
         }
-        gestures.clap(a,b,outcome,Math.min(100,10+5*(s.rhythm.first+s.rhythm.second)),streak);
-        if (outcome==Challenge.Outcome.OVERLOAD && config.damage && a.getWorld().getPVP()) {
+        gestures.clap(a,b,outcome,Math.min(100,10+5*(s.rhythm.first+s.rhythm.second)));
+        if (outcome==Challenge.Outcome.OVERLOAD && config.damage && Boolean.TRUE.equals(a.getWorld().getGameRuleValue(GameRule.PVP))) {
             smack(a,b); smack(b,a);
         }
     }
     private void smack(Player p,Player other) {
-        if (p.getGameMode()==GameMode.CREATIVE || p.isInvulnerable()) return;
+        if (p.getGameMode()==GameMode.CREATIVE || !Gestures.available(p)) return;
         lethal.put(p.getUniqueId(),other.getName());
         try {
-            double absorbed=Math.min(1,p.getAbsorptionAmount());
-            p.setAbsorptionAmount(p.getAbsorptionAmount()-absorbed);
-            if (absorbed<1) { p.sendHurtAnimation(0); p.setHealth(Math.max(0,p.getHealth()-(1-absorbed))); }
+            // Keep damage cancellable by PvP protections and respect totems/absorption.
+            p.damage(1,DamageSource.builder(DamageType.MAGIC).withCausingEntity(other).withDirectEntity(other).build());
         } finally { lethal.remove(p.getUniqueId()); }
     }
+    boolean clapDamage(Player p) { return lethal.containsKey(p.getUniqueId()); }
     void death(PlayerDeathEvent event) {
         var other=lethal.get(event.getEntity().getUniqueId());
         if (other==null || !config.jokes || event.deathMessage()==null) return;
@@ -246,7 +250,8 @@ final class Trials {
             default -> name+" и "+other+" выяснили: дружба — это не чудо, а урон.";
         }));
     }
-    void showStreak(Player p) { p.sendMessage(Component.text("Серия удачных дэбов: "+streaks.getOrDefault(p.getUniqueId(),0))); }
+    int streak(Player p) { return streaks.getOrDefault(p.getUniqueId(),0); }
+    void showStreak(Player p) { p.sendMessage(Component.text("Серия удачных дэбов: "+streak(p))); }
     private void release(Session s,Player p) {
         playing.remove(p,s);
         fx.meter(p,CLEAR,0,0,1,0,"");

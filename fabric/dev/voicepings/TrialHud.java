@@ -17,7 +17,20 @@ final class TrialHud {
         if (state==null || mc.level==null) return;
         if (world!=mc.level) clear();
         world=mc.level; server=state; heartbeat=System.nanoTime();
-        if (state.mode()!=IDLE) { trial=state.mode()==CLEAR?null:state; update=heartbeat; }
+        if (state.mode()!=IDLE) {
+            trial=state.mode()==CLEAR?null:state;
+            update=heartbeat;
+            if (mc.player!=null && (!Controls.on("enabled") || !Controls.on("hud") || !allowed(HUD))) {
+                String hint=switch (state.mode()) {
+                    case DAB -> "Дэб • "+state.value()+"% [45–70]";
+                    case ANCHOR -> "Прыжок • Тянуть";
+                    case LIFT -> "Подъём • "+state.value()+"/"+state.goal();
+                    case HANG -> "Держись! • /hand cancel";
+                    default -> "";
+                };
+                mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(hint));
+            }
+        }
     }
     static void tick(Minecraft mc) {
         if (world!=mc.level || mc.player==null || mc.player.isDeadOrDying()) clear();

@@ -66,7 +66,7 @@ final class Downed implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (!fx.features.downed) return;
+        if (!fx.features.downed || gestures.trials.clapDamage(p)) return;
         if (event.getFinalDamage() <= 0) return;
         Fall f = fallen.get(p.getUniqueId());
         if (f != null) {

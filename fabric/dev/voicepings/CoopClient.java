@@ -47,15 +47,20 @@ public final class CoopClient {
         poses.entrySet().removeIf(e -> e.getValue().phase() >= 1 || world.getEntity(e.getKey()) == null);
     }
     static void receive(Minecraft mc, CoopWire event) {
-        if (mc.level == null || mc.player == null || !Controls.on("enabled")) return;
+        if (mc.level == null || mc.player == null) return;
         if (mc.level != world) { clear(); world = mc.level; }
         var kind = event.kind();
         if (kind == HIDE || kind == BLEED || kind == HELPING) {
             if (mc.player.getId() != event.actor()) return;
+            if (!Controls.on("hud") || !Controls.on("enabled")) {
+                String label=kind==HIDE?"":event.progress()>0?"Поднятие: "+event.progress()*100/70+"%":"Нок • "+((event.ticks()+19)/20)+" с";
+                mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(label));
+            }
             status = kind == HIDE ? null : event;
             received = System.nanoTime();
             return;
         }
+        if (!Controls.on("enabled")) return;
         if (kind == STOP) {
             poses.values().removeIf(m -> m.event.actor() == event.actor() && m.event.partner() == event.partner());
             return;
