@@ -68,17 +68,17 @@ with TemporaryDirectory() as tmp:
     for side, cp in [('paper', server), ('fabric', client)]:
         out = root/side
         compile_to(out, [*Path('common').rglob('*.java'), *Path(side).rglob('*.java')], cp)
-        jar = dist/f'VoicePings-{side}-26.3-{release}.jar'
+        jar = dist/f'DabMeUpBro-{side}-26.3-{release}.jar'
         run([jdk/'jar', '--create', '--file', jar, '-C', out, '.', '-C', Path(side)/'resources', '.'], check=True)
         print(jar, flush=True)
     tests = root/'tests'
     compile_to(tests, Path('tests').rglob('*.java'), [root/'paper'])
-    run([jdk/'java', '-ea', '-cp', os.pathsep.join(map(str, [root/'paper', tests])), 'dev.voicepings.Checks'], check=True)
+    run([jdk/'java', '-ea', '-cp', os.pathsep.join(map(str, [root/'paper', tests])), 'dev.dabmeupbro.Checks'], check=True)
 
-bundle = dist/f'VoicePings-26.3-{release}.zip'
+bundle = dist/f'DabMeUpBro-26.3-{release}.zip'
 with ZipFile(bundle,'w',ZIP_DEFLATED) as archive:
     for side in ('paper','fabric'):
-        jar = dist/f'VoicePings-{side}-26.3-{release}.jar'
+        jar = dist/f'DabMeUpBro-{side}-26.3-{release}.jar'
         archive.write(jar,jar.name)
     for directory in ('paper','fabric','common','tests','smoke'):
         for file in sorted(Path(directory).rglob('*')):

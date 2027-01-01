@@ -8,10 +8,10 @@ class Smoke {
         for (String name : new String[]{"net.minecraft.client.MouseHandler", "net.minecraft.client.KeyboardHandler", "net.minecraft.client.model.player.PlayerModel",
                 "net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer"}) {
             var target = cl.loadClass(name);
-            if (Arrays.stream(target.getDeclaredMethods()).noneMatch(m -> m.getName().contains("voicepings")))
+            if (Arrays.stream(target.getDeclaredMethods()).noneMatch(m -> m.getName().contains("dabmeupbro")))
                 throw new AssertionError(name);
         }
-        if (!cl.loadClass("dev.voicepings.mixin.MapCursor").isAssignableFrom(cl.loadClass("xaero.map.gui.GuiMap")))
+        if (!cl.loadClass("dev.dabmeupbro.mixin.MapCursor").isAssignableFrom(cl.loadClass("xaero.map.gui.GuiMap")))
             throw new AssertionError("Xaero cursor");
         System.out.println("OK: input, Xaero and both animation mixins");
         // In the game the Fabric entrypoint runs inside Minecraft's constructor, before options exist.
@@ -23,7 +23,7 @@ class Smoke {
         var singleton = allocator.getDeclaredField("theUnsafe");
         singleton.setAccessible(true);
         instance.set(null,allocator.getMethod("allocateInstance",Class.class).invoke(singleton.get(null),game));
-        var main = cl.loadClass("dev.voicepings.PingClient");
+        var main = cl.loadClass("dev.dabmeupbro.PingClient");
         main.getMethod("onInitializeClient").invoke(main.getConstructor().newInstance());
         var registry = cl.loadClass("net.fabricmc.fabric.impl.client.keymapping.KeyMappingRegistryImpl");
         var bindings=registry.getDeclaredField("MODDED_KEY_BINDINGS");
@@ -31,8 +31,8 @@ class Smoke {
         var names=new java.util.HashSet<String>();
         for (var key : (java.util.List<?>)bindings.get(null)) names.add((String)key.getClass().getMethod("getName").invoke(key));
         for (String name: new String[]{"use","tap","cancel","settings"})
-            if (!names.contains("key.voicepings."+name)) throw new AssertionError(name);
-        System.out.println("OK: four VoicePings key bindings registered");
+            if (!names.contains("key.dabmeupbro."+name)) throw new AssertionError(name);
+        System.out.println("OK: four Dab Me Up Bro key bindings registered");
         System.out.println("OK: Fabric entrypoint, HUD and networking registration");
     }
 }

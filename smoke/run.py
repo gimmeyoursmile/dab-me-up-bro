@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as root:
     target = Path(root)/'mods'
     target.mkdir()
     for jar in [*mods.glob('xaero*.jar'), *mods.glob('fabric-api-*.jar'), *mods.glob('voicechat-fabric-*.jar'),
-                base/f'dist/VoicePings-fabric-26.3-{release}.jar']:
+                base/f'dist/DabMeUpBro-fabric-26.3-{release}.jar']:
         shutil.copyfile(jar,target/jar.name)
     cp = os.pathsep.join(str(j) for j in (prism/'libraries').rglob('*.jar'))
     subprocess.run([jdk/'javac','-proc:none','-cp',cp,'-d',root,base/'smoke/Smoke.java'],cwd=root,check=True)

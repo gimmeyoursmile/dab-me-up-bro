@@ -3,7 +3,7 @@ lifetime-seconds: 15
 aim-distance: 96
 cooldown-ms: 600
 max-per-player: 3
-# Координаты для участников без VoicePings или в другом мире.
+# Координаты для участников без Dab Me Up Bro или в другом мире.
 actionbar-fallback: true
 enabled: true
 compatibility:
