@@ -85,6 +85,7 @@ public final class PingClient implements ClientModInitializer {
         Point point = null;
         var screen = mc.gui.screen();
         if (screen instanceof MapCursor cursor) {
+            if (mc.player.isShiftKeyDown()) return true;
             if (level!=mc.level || !frame.enabled() || !Controls.on("map") || !TrialHud.allowed(TrialWire.MAP)) return false;
             if (!level.dimension().equals(cursor.dabmeupbro$dimension())) {
                 mc.player.sendOverlayMessage(Component.literal("Открой карту текущего измерения"));
@@ -93,7 +94,8 @@ public final class PingClient implements ClientModInitializer {
             point = new Point(cursor.dabmeupbro$x(), cursor.dabmeupbro$y(), cursor.dabmeupbro$z());
         } else if (screen != null || !mc.mouseHandler.isMouseGrabbed()) return false;
         else {
-            boolean ping=frame.enabled() && Controls.on("pings") && TrialHud.allowed(TrialWire.PING);
+            boolean sneak=mc.player.isShiftKeyDown();
+            boolean ping=!sneak && frame.enabled() && Controls.on("pings") && TrialHud.allowed(TrialWire.PING);
             if (TrialHud.connected() && Controls.on("gestures") && TrialHud.allowed(TrialWire.HAND)) {
                 intent(ping?TrialWire.USE:TrialWire.GESTURE); return true;
             }

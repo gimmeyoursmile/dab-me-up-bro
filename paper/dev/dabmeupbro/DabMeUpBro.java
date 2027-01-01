@@ -163,7 +163,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
             if (args.length==1 && args[0].equalsIgnoreCase("tap")) { gestures.trials.tap(player); return true; }
             if (args.length==1 && args[0].equalsIgnoreCase("streak")) { gestures.trials.showStreak(player); return true; }
             if (args.length!=0) return false;
-            if (!gestures.use(player, null, true)) player.sendActionBar(Component.text("Нужна пустая рука и игрок в прицеле до 3,5 м"));
+            if (!gestures.use(player, null, true)) player.sendActionBar(Component.text("Нужна пустая рука и игрок в прицеле до 4 м"));
             return true;
         }
         if (args.length == 0) ping(player, null);
@@ -196,13 +196,9 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
     }
 
     void ping(Player player, Point map) {
-        if (!features.pings || (map!=null && !features.map)) return;
+        if (!features.pings || (map != null && !features.map)) return;
+        if (gestures.crouching(player)) return;
         if (gestures.downed.down(player) || player.isDead()) return;
-        long now = System.nanoTime();
-        UUID owner = player.getUniqueId();
-        Long last = lastPing.get(owner);
-        if (last != null && now - last < cooldown) return;
-        lastPing.put(owner, now);
         Room room = room(player);
         if (room == null) {
             player.sendActionBar(Component.text("Подключись к группе Simple Voice Chat"));
@@ -243,8 +239,19 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
                 return;
             }
         }
+        UUID owner = player.getUniqueId();
+        UUID target = mob == null ? null : mob.getUniqueId();
+        if (board.removeMatching(room, owner, target, pos)) {
+            sync();
+            player.sendActionBar(Component.text("Метка убрана"));
+            return;
+        }
+        long now = System.nanoTime();
+        Long last = lastPing.get(owner);
+        if (last != null && now - last < cooldown) return;
+        lastPing.put(owner, now);
         String type = mob == null ? "" : mob.getType().getKey().getKey();
-        var ping = board.add(room, owner, mob == null ? null : mob.getUniqueId(), now+lifetime, pos, player.getName(), type);
+        var ping = board.add(room, owner, target, now+lifetime, pos, player.getName(), type);
         if (fallback) notifyGroup(ping, world);
     }
 

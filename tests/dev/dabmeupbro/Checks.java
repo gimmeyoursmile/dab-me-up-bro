@@ -46,7 +46,36 @@ class Checks {
         for (int i = 0; i < 10; i++) board.add(room, owner, null, 250, here, "tester", "");
         assert board.update(150, members, ping -> moved).get(room).size() == 2;
         assert board.update(151, Map.of(), ping -> moved).isEmpty();
-        System.out.println("OK: group isolation, dimensions, leaving, mob movement, expiry, limits, protocol");
+        var toggle = new Board(10);
+        var target = UUID.randomUUID();
+        var stranger = UUID.randomUUID();
+        var spotA = new Point(1, 64, 1);
+        var spotB = new Point(2, 64, 2);
+        var both = Map.of(owner, room, stranger, room);
+        toggle.add(room, owner, null, 100, spotA, "tester", "");
+        toggle.add(room, owner, null, 100, spotA, "tester", "");
+        toggle.add(room, stranger, null, 100, spotA, "other", "");
+        toggle.add(room, owner, null, 100, spotB, "tester", "");
+        toggle.add(room, owner, target, 100, spotB, "tester", "zombie");
+        toggle.add(room, owner, target, 100, spotA, "tester", "zombie");
+        assert toggle.update(1, both, ping -> spotA).get(room).size() == 6;
+        assert !toggle.removeMatching(other, owner, null, spotA);
+        assert !toggle.removeMatching(room, owner, null, new Point(9, 64, 9));
+        assert toggle.removeMatching(room, owner, null, spotA);
+        assert toggle.update(2, both, ping -> spotA).get(room).size() == 4;
+        toggle.add(room, owner, null, 100, spotA, "tester", "");
+        assert toggle.removeMatching(room, owner, null, spotA)
+                && toggle.update(3, both, ping -> spotA).get(room).size() == 4;
+        assert toggle.removeMatching(room, owner, target, spotA);
+        assert toggle.update(4, both, ping -> spotA).get(room).size() == 2;
+        assert !toggle.removeMatching(room, owner, target, spotB);
+        toggle.add(room, owner, target, 100, spotA, "tester", "zombie");
+        assert !toggle.removeMatching(room, stranger, target, spotA);
+        assert toggle.removeMatching(room, owner, null, spotB);
+        assert toggle.update(5, both, ping -> spotA).get(room).size() == 2;
+        assert toggle.removeMatching(room, owner, target, spotB);
+        assert toggle.update(6, both, ping -> spotA).get(room).size() == 1;
+        System.out.println("OK: group isolation, dimensions, leaving, mob movement, expiry, limits, protocol, ping toggle-off");
     }
 
     static void upgrade() throws IOException {
@@ -153,11 +182,14 @@ class Checks {
         assert CoopRules.action(1,false) == CoopRules.Action.CLAP;
         assert CoopRules.action(1.5,true) == CoopRules.Action.PULL;
         assert CoopRules.action(3.5,true) == CoopRules.Action.PULL;
-        assert CoopRules.action(3.51,true) == CoopRules.Action.NONE;
+        assert CoopRules.action(3.51,true) == CoopRules.Action.PULL;
+        assert CoopRules.action(4.0,true) == CoopRules.Action.PULL;
+        assert CoopRules.action(4.01,true) == CoopRules.Action.NONE;
         assert CoopRules.action(2,false) == CoopRules.Action.NONE;
         assert CoopRules.action(-2,true) == CoopRules.Action.NONE;
         assert CoopRules.near(3.5, 1.5*1.5) && CoopRules.near(-3.5, 1.5*1.5);
-        assert !CoopRules.near(3.6, 1) && !CoopRules.near(0, 3.51*3.51);
+        assert CoopRules.near(4.0, 3.12*3.12) && CoopRules.near(-4.0, 3.12*3.12);
+        assert !CoopRules.near(4.01, 0) && !CoopRules.near(0, 4.01*4.01);
         var clock = new CoopRules.Clock();
         for (int i=0;i<19;i++) clock.tick(false);
         assert clock.grace == 1;

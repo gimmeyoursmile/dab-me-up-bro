@@ -28,6 +28,12 @@ final class Board {
 
     void clear(UUID owner) { active.removeIf(p -> p.owner.equals(owner)); }
 
+    boolean removeMatching(Room room, UUID owner, UUID target, Point point) {
+        return active.removeIf(p -> p.owner.equals(owner) && p.room.equals(room)
+                && (target != null ? target.equals(p.target)
+                : p.target == null && Objects.equals(point, p.mark.point())));
+    }
+
     Map<Room, List<Mark>> update(long now, Map<UUID, Room> members, Function<Ping, Point> track) {
         Map<Room, List<Mark>> byRoom = new HashMap<>();
         for (var it = active.listIterator(); it.hasNext();) {

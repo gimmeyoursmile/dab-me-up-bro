@@ -81,6 +81,22 @@ final class CoopEffects {
     }
     void scene(CoopWire.Kind kind, Player a, Player b, int duration, int power, Predicate<Player> audience) {
         var packet = new CoopWire(kind, a.getEntityId(), b.getEntityId(), duration, power*70/100);
+        if (kind == STOP) {
+            Set<UUID> delivered = new HashSet<>();
+            for (Player center : List.of(a,b)) {
+                if (!center.isOnline()) continue;
+                for (Player viewer : center.getWorld().getNearbyPlayers(center.getLocation(), 32)) {
+                    if (viewer.getLocation().distanceSquared(center.getLocation()) > 1024
+                            || !viewer.canSee(center) || !audience.test(viewer)) continue;
+                    if (delivered.add(viewer.getUniqueId()) && supports(viewer)) send(viewer,packet);
+                }
+            }
+            for (Player target : List.of(a,b)) {
+                if (target.isOnline() && delivered.add(target.getUniqueId())
+                        && supports(target) && audience.test(target)) send(target,packet);
+            }
+            return;
+        }
         if (kind == REVIVE || kind == SAVED) {
             for (Player p : List.of(a,b)) {
                 send(p,packet);

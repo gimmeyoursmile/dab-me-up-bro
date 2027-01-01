@@ -40,6 +40,29 @@ final class Trials {
         this.gestures=gestures; this.fx=fx; this.groups=groups; config=fx.features;
     }
     boolean busy(Player p) { return playing.containsKey(p); }
+    boolean inAnchor(Player p) {
+        var s=playing.get(p);
+        return s!=null && s.mode==ANCHOR;
+    }
+    boolean anchorOpen(Player p) {
+        if (!config.chains || config.maxLinks<=1) return false;
+        var s=playing.get(p);
+        if (s==null || s.anchor!=p || !inAnchor(p) || s.links.size()>=config.maxLinks
+                || s.group==null || !sameGroup(s,p)) return false;
+        for (Player link:s.links) if (!sameGroup(s,link)) return false;
+        return true;
+    }
+    boolean grab(Player anchor,Player responder) {
+        if (!config.chains) return false;
+        var s=playing.get(anchor);
+        if (s==null || s.anchor!=anchor || s.mode!=ANCHOR || s.links.size()>=config.maxLinks
+                || s.group==null || !sameGroup(s,anchor) || !sameGroup(s,responder)) return false;
+        if (!attach(s,responder)) return false;
+        s.deadline=now+120;
+        if (s.links.size()==config.maxLinks) begin(s);
+        display(s);
+        return true;
+    }
     Compatibility.Swap swap(Player p, boolean quick) {
         var s=playing.get(p);
         return Compatibility.swap(s==null?IDLE:s.mode, s!=null && s.anchor==p, tail(p),
@@ -109,6 +132,7 @@ final class Trials {
     }
     private void begin(Session s) {
         s.invite=null;
+        gestures.endOffer(s.anchor);
         s.goal=s.links.stream().mapToInt(this::effort).sum();
         s.deadline=now+Challenge.duration(s.links.size());
         s.mode=LIFT;
@@ -271,6 +295,7 @@ final class Trials {
         }
     }
     private void close(Session s) {
+        gestures.endOffer(s.anchor);
         release(s,s.anchor);
         for (var p:s.links) release(s,p);
     }
