@@ -1,6 +1,7 @@
 package dev.voicepings;
 
 import java.util.*;
+import java.util.function.Predicate;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -73,6 +74,9 @@ final class CoopEffects {
         scene(kind,a,b,duration,0);
     }
     void scene(CoopWire.Kind kind, Player a, Player b, int duration, int power) {
+        scene(kind,a,b,duration,power,viewer -> true);
+    }
+    void scene(CoopWire.Kind kind, Player a, Player b, int duration, int power, Predicate<Player> audience) {
         var packet = new CoopWire(kind, a.getEntityId(), b.getEntityId(), duration, power*70/100);
         if (kind == REVIVE || kind == SAVED) {
             for (Player p : List.of(a,b)) {
@@ -86,7 +90,7 @@ final class CoopEffects {
         }
         var center = a.getLocation();
         for (var viewer : a.getWorld().getNearbyPlayers(center, 32)) {
-            if (viewer.getLocation().distanceSquared(center) > 1024 || !viewer.canSee(a) || !viewer.canSee(b)) continue;
+            if (viewer.getLocation().distanceSquared(center) > 1024 || !viewer.canSee(a) || !viewer.canSee(b) || !audience.test(viewer)) continue;
             if (supports(viewer)) send(viewer, packet);
             else if (kind == DAB_CLAP || kind == PULL) {
                 if (features.sounds) viewer.playSound(center, kind == DAB_CLAP ? Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK : Sound.BLOCK_NOTE_BLOCK_PLING, .5f+power*.008f, 1.3f);

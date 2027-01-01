@@ -98,11 +98,7 @@ final class Trials {
     }
     private boolean sameGroup(Session s, Player p) { return s.group!=null && s.group.equals(groups.group(p)); }
     private void scene(Session s, CoopWire.Kind kind, Player partner, int ticks) {
-        if (!s.chain) { fx.scene(kind,s.anchor,partner,ticks); return; }
-        var packet=new CoopWire(kind,s.anchor.getEntityId(),partner.getEntityId(),ticks,0);
-        for (Player viewer:s.anchor.getWorld().getNearbyPlayers(s.anchor.getLocation(),32)) {
-            if (viewer.canSee(s.anchor) && viewer.canSee(partner) && sameGroup(s,viewer)) fx.send(viewer,packet);
-        }
+        fx.scene(kind,s.anchor,partner,ticks,0,viewer -> !s.chain || sameGroup(s,viewer));
     }
     private int effort(Player p) {
         if (!config.weight) return 5;
