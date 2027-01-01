@@ -1,0 +1,77 @@
+package dev.voicepings;
+
+import java.util.*;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.*;
+import org.bukkit.entity.*;
+import static dev.voicepings.CoopWire.Kind.*;
+
+final class CoopEffects {
+    private final VoicePings plugin;
+    final PrivateGlow glow;
+    CoopEffects(VoicePings plugin) {
+        this.plugin = plugin;
+        glow = new PrivateGlow(plugin.getLogger());
+    }
+    static boolean supports(Player p) { return p.getListeningPluginChannels().contains(CoopWire.CHANNEL); }
+    void send(Player p, CoopWire e) {
+        if (p.isOnline() && supports(p)) p.sendPluginMessage(plugin, CoopWire.CHANNEL, e.encode());
+    }
+    void scene(CoopWire.Kind kind, Player a, Player b, int duration) {
+        var packet = new CoopWire(kind, a.getEntityId(), b.getEntityId(), duration, 0);
+        var center = a.getLocation();
+        for (var viewer : a.getWorld().getNearbyPlayers(center, 32)) {
+            if (viewer.getLocation().distanceSquared(center) > 1024 || !viewer.canSee(a) || !viewer.canSee(b)) continue;
+            if (supports(viewer)) send(viewer, packet);
+            else if (kind == DAB_CLAP || kind == SAVED || kind == PULL) {
+                viewer.playSound(center, kind == DAB_CLAP ? Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK : Sound.BLOCK_NOTE_BLOCK_PLING, .75f, 1.3f);
+                viewer.spawnParticle(kind == SAVED ? Particle.HEART : Particle.CRIT, center.clone().add(0,1.3,0), 9,.25,.15,.25,.06);
+            }
+        }
+    }
+    void status(Player p, CoopWire.Kind kind, int left, int progress, String text) {
+        if (supports(p)) send(p, new CoopWire(kind, p.getEntityId(), 0, left, progress));
+        else p.sendActionBar(Component.text(text, kind == BLEED ? NamedTextColor.RED : NamedTextColor.AQUA));
+    }
+    void hide(Player p) {
+        if (p.isOnline()) status(p, HIDE, 0, 0, "");
+    }
+
+    final class Beacon {
+        final Set<UUID> viewers = new HashSet<>();
+        private TextDisplay sign;
+        private final Player victim;
+        Beacon(Player p) { victim = p; }
+        void update(UUID originalGroup, VoiceGroups groups) {
+            var loc = victim.getLocation().add(0, 1.25, 0);
+            if (sign == null || !sign.isValid()) {
+                viewers.clear();
+                sign = loc.getWorld().spawn(loc, TextDisplay.class, d -> {
+                    d.setVisibleByDefault(false);
+                    d.setPersistent(false);
+                    d.setInvulnerable(true);
+                    d.setBillboard(Display.Billboard.CENTER);
+                    d.setSeeThrough(true);
+                    d.setShadowed(true);
+                    d.setTeleportDuration(3);
+                    d.text(Component.text("SOS • Нужна помощь\n" + victim.getName(), NamedTextColor.RED));
+                });
+            } else if (sign.getLocation().distanceSquared(loc) > .0025) sign.teleport(loc);
+            boolean grouped = originalGroup.equals(groups.group(victim));
+            for (var p : Bukkit.getOnlinePlayers()) {
+                boolean allowed = grouped && p != victim && !p.isDead() && p.getWorld() == loc.getWorld()
+                        && p.canSee(victim) && originalGroup.equals(groups.group(p));
+                if (allowed && viewers.add(p.getUniqueId())) p.showEntity(plugin, sign);
+                if (!allowed) drop(p);
+            }
+        }
+        void drop(Player p) {
+            if (viewers.remove(p.getUniqueId()) && sign != null && sign.isValid()) p.hideEntity(plugin, sign);
+        }
+        void remove() {
+            if (sign != null) sign.remove();
+            viewers.clear();
+        }
+    }
+}
