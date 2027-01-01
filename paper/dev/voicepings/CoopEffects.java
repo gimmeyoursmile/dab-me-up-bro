@@ -1,6 +1,7 @@
 package dev.voicepings;
 
 import java.util.*;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
@@ -11,6 +12,7 @@ final class CoopEffects {
     private final VoicePings plugin;
     final PrivateGlow glow;
     final Features features;
+    private final Map<UUID,BossBar> compasses=new HashMap<>();
     CoopEffects(VoicePings plugin) {
         this.plugin = plugin;
         features=plugin.features;
@@ -22,7 +24,48 @@ final class CoopEffects {
         if (p.getListeningPluginChannels().contains(TrialWire.DISPLAY)) {
             var status=new TrialWire(mode,ticks,value,goal,extra,features.flags);
             p.sendPluginMessage(plugin,TrialWire.DISPLAY,status.encode());
-        } else if (text!=null) p.sendActionBar(Component.text(text,NamedTextColor.AQUA));
+        } else if (text!=null) {
+            var color=NamedTextColor.AQUA;
+            if (mode==TrialWire.DAB) {
+                if (value>=TrialWire.RED) color=NamedTextColor.RED;
+                else if (value>TrialWire.HIGH) color=NamedTextColor.GOLD;
+                else if (value>=TrialWire.GREEN) color=NamedTextColor.GREEN;
+            }
+            var line=Component.text(text,color);
+            if (mode==TrialWire.DAB || mode==TrialWire.LIFT || mode==TrialWire.ANCHOR)
+                line=line.append(Component.text(" • ")).append(tapKey());
+            p.sendActionBar(line);
+        }
+    }
+    Component tapKey() {
+        return features.swapQte ? Component.keybind("key.swapOffhand") : Component.text("/hand tap");
+    }
+
+    // A vanilla boss bar is private to its recipient and leaves the action bar for interactions.
+    void compass(Player p, List<Wire.Mark> marks) {
+        var id=p.getUniqueId();
+        var mark=Compatibility.focus(marks,p.getX(),p.getY(),p.getZ());
+        if (mark==null) {
+            var previous=compasses.remove(id);
+            if (previous!=null) p.hideBossBar(previous);
+            return;
+        }
+        var pt=mark.point();
+        String dir=Compatibility.direction(pt,p.getX(),p.getY(),p.getZ(),p.getYaw());
+        long meters=Math.round(Compatibility.distance(pt,p.getX(),p.getY(),p.getZ()));
+        boolean sos=CoopWire.SOS.equals(mark.mob());
+        var color=sos ? BossBar.Color.RED : BossBar.Color.BLUE;
+        var name=Component.text(dir+"  "+meters+" м • "+Compatibility.target(mark)+" • "+mark.author(),
+                sos ? NamedTextColor.RED : NamedTextColor.AQUA);
+        var bar=compasses.get(id);
+        if (bar==null) {
+            bar=BossBar.bossBar(name,1f,color,BossBar.Overlay.PROGRESS);
+            compasses.put(id,bar);
+            p.showBossBar(bar);
+        } else {
+            if (!bar.name().equals(name)) bar.name(name);
+            if (bar.color()!=color) bar.color(color);
+        }
     }
     void send(Player p, CoopWire e) {
         if (plugin.isEnabled() && p.isOnline() && supports(p)) p.sendPluginMessage(plugin, CoopWire.CHANNEL, e.encode());
@@ -61,38 +104,68 @@ final class CoopEffects {
     }
 
     final class Beacon {
-        final Set<UUID> viewers = new HashSet<>();
-        private TextDisplay sign;
+        private final Map<UUID,Entity> viewers = new HashMap<>();
+        private Entity sign, legacy;
         private final Player victim;
         Beacon(Player p) { victim = p; }
-        void update(UUID originalGroup, VoiceGroups groups) {
-            var loc = victim.getLocation().add(0, 1.25, 0);
-            if (sign == null || !sign.isValid()) {
-                viewers.clear();
-                sign = loc.getWorld().spawn(loc, TextDisplay.class, d -> {
-                    d.setVisibleByDefault(false);
-                    d.setPersistent(false);
-                    d.setInvulnerable(true);
-                    d.setBillboard(Display.Billboard.CENTER);
-                    d.setSeeThrough(true);
-                    d.setShadowed(true);
-                    d.setTeleportDuration(3);
-                    d.text(Component.text("SOS • Нужна помощь\n" + victim.getName(), NamedTextColor.RED));
-                });
-            } else if (sign.getWorld() != loc.getWorld() || sign.getLocation().distanceSquared(loc) > .0025) sign.teleport(loc);
-            boolean grouped = originalGroup.equals(groups.group(victim));
-            for (var p : Bukkit.getOnlinePlayers()) {
-                boolean allowed = grouped && p != victim && !p.isDead() && p.getWorld() == loc.getWorld()
-                        && p.canSee(victim) && originalGroup.equals(groups.group(p));
-                if (allowed && viewers.add(p.getUniqueId())) p.showEntity(plugin, sign);
-                if (!allowed) drop(p);
+        private void prepare(Entity e) {
+            e.setVisibleByDefault(false);
+            e.setPersistent(false);
+            e.setInvulnerable(true);
+        }
+        private Entity place(Entity current, boolean simple) {
+            var loc=victim.getLocation().add(0, simple ? .95 : 1.25, 0);
+            if (current!=null && current.isValid()) {
+                if (current.getWorld()!=loc.getWorld() || current.getLocation().distanceSquared(loc)>.0025) current.teleport(loc);
+                return current;
             }
+            if (simple) return loc.getWorld().spawn(loc, ArmorStand.class, stand -> {
+                prepare(stand);
+                stand.setVisible(false);
+                stand.setMarker(true);
+                stand.setGravity(false);
+                stand.setCollidable(false);
+                stand.setCanPickupItems(false);
+                stand.customName(Component.text("SOS • "+victim.getName(),NamedTextColor.RED));
+                stand.setCustomNameVisible(true);
+            });
+            return loc.getWorld().spawn(loc, TextDisplay.class, d -> {
+                prepare(d);
+                d.setBillboard(Display.Billboard.CENTER);
+                d.setSeeThrough(true);
+                d.setShadowed(true);
+                d.setTeleportDuration(3);
+                d.text(Component.text("SOS • Нужна помощь\n" + victim.getName(), NamedTextColor.RED));
+            });
+        }
+        void update(UUID originalGroup, VoiceGroups groups) {
+            boolean grouped = originalGroup.equals(groups.group(victim));
+            boolean usedSign=false, usedLegacy=false;
+            for (var p : Bukkit.getOnlinePlayers()) {
+                boolean allowed = grouped && p != victim && !p.isDead() && p.getWorld() == victim.getWorld()
+                        && p.canSee(victim) && originalGroup.equals(groups.group(p));
+                if (!allowed) { drop(p); continue; }
+                boolean simple=features.legacySos && !supports(p);
+                if (simple && !usedLegacy) { legacy=place(legacy,true); usedLegacy=true; }
+                if (!simple && !usedSign) { sign=place(sign,false); usedSign=true; }
+                Entity next=simple ? legacy : sign;
+                if (viewers.get(p.getUniqueId())==next) continue;
+                drop(p);
+                if (next.isValid()) {
+                    p.showEntity(plugin,next);
+                    viewers.put(p.getUniqueId(),next);
+                }
+            }
+            if (!usedLegacy && legacy!=null) { legacy.remove(); legacy=null; }
+            if (!usedSign && sign!=null) { sign.remove(); sign=null; }
         }
         void drop(Player p) {
-            if (viewers.remove(p.getUniqueId()) && sign != null && sign.isValid()) p.hideEntity(plugin, sign);
+            var previous=viewers.remove(p.getUniqueId());
+            if (previous!=null && previous.isValid()) p.hideEntity(plugin,previous);
         }
         void remove() {
             if (sign != null) sign.remove();
+            if (legacy != null) legacy.remove();
             viewers.clear();
         }
     }
