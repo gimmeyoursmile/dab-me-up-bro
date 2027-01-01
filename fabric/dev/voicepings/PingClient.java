@@ -31,11 +31,17 @@ public final class PingClient implements ClientModInitializer {
     private static final Packet.Type<Packet> CLICK = new Packet.Type<>(Identifier.parse(REQUEST));
     private static final Packet.Type<Packet> UPDATE = new Packet.Type<>(Identifier.parse(SYNC));
     private static final Packet.Type<Packet> COOP = new Packet.Type<>(Identifier.parse(CoopWire.CHANNEL));
+    private static final Packet.Type<Packet> INPUT = new Packet.Type<>(Identifier.parse(TrialWire.INPUT));
+    private static final Packet.Type<Packet> DISPLAY = new Packet.Type<>(Identifier.parse(TrialWire.DISPLAY));
     private static ClientLevel level;
     private static Frame frame = Frame.OFF;
     private static long received;
 
     @Override public void onInitializeClient() {
+        Controls.init();
+        PayloadTypeRegistry.serverboundPlay().register(INPUT,Packet.codec(INPUT));
+        PayloadTypeRegistry.clientboundPlay().register(DISPLAY,Packet.codec(DISPLAY));
+        ClientPlayNetworking.registerGlobalReceiver(DISPLAY,(packet,ctx)->TrialHud.receive(ctx.client(),TrialWire.read(packet.data)));
         CoopClient.init();
         PayloadTypeRegistry.clientboundPlay().register(COOP, Packet.codec(COOP));
         ClientPlayNetworking.registerGlobalReceiver(COOP, (packet, context) -> {
@@ -51,13 +57,15 @@ public final class PingClient implements ClientModInitializer {
                 received = System.nanoTime();
             } catch (IOException ignored) { reset(); }
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> { reset(); CoopClient.clear(); });
+        ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> { reset(); CoopClient.clear(); TrialHud.clear(); });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            TrialHud.tick(mc);
             CoopClient.tick(mc);
             if (level != mc.level || !frame.enabled() || System.nanoTime() - received > 6_000_000_000L) {
                 if (level != null || frame.enabled()) reset();
             } else if (level != null) {
-                XaeroMarks.show(frame.marks());
+                if (Controls.on("enabled") && Controls.on("waypoints")) XaeroMarks.show(frame.marks());
+                else XaeroMarks.clear();
             }
         });
     }
@@ -68,20 +76,29 @@ public final class PingClient implements ClientModInitializer {
         XaeroMarks.clear();
     }
 
-    public static boolean click(long window) {
-        if (!frame.enabled()) return false;
+    static void intent(byte action) { ClientPlayNetworking.send(new Packet(INPUT,new byte[]{action})); }
+    static boolean click(long window) {
+        if (!frame.enabled() && !TrialHud.connected()) return false;
         var mc = Minecraft.getInstance();
-        if (mc.level == null || level != mc.level || mc.player == null || mc.getConnection() == null
+        if (mc.level == null || mc.player == null || mc.getConnection() == null
                 || !mc.isWindowActive() || mc.getWindow().handle() != window || mc.gui.overlay() != null) return false;
         Point point = null;
         var screen = mc.gui.screen();
         if (screen instanceof MapCursor cursor) {
+            if (!frame.enabled() || !Controls.on("map") || !TrialHud.allowed(TrialWire.MAP)) return false;
             if (!level.dimension().equals(cursor.voicepings$dimension())) {
                 mc.player.sendOverlayMessage(Component.literal("Открой карту текущего измерения"));
                 return true;
             }
             point = new Point(cursor.voicepings$x(), cursor.voicepings$y(), cursor.voicepings$z());
         } else if (screen != null || !mc.mouseHandler.isMouseGrabbed()) return false;
+        else {
+            boolean ping=frame.enabled() && Controls.on("pings") && TrialHud.allowed(TrialWire.PING);
+            if (TrialHud.connected() && Controls.on("gestures") && TrialHud.allowed(TrialWire.HAND)) {
+                intent(ping?TrialWire.USE:TrialWire.GESTURE); return true;
+            }
+            if (!ping) return false;
+        }
         // A live server frame confirms support even on proxies that omit minecraft:register.
         ClientPlayNetworking.send(new Packet(CLICK, request(point)));
         return true;

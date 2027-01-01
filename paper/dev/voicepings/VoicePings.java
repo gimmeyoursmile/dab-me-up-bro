@@ -106,7 +106,7 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
             int tick=Bukkit.getCurrentTick();
             if (Objects.equals(inputTick.put(player.getUniqueId(),tick),tick)) return;
             switch (data[0]) {
-                case TrialWire.USE -> gestures.contextClick(player);
+                case TrialWire.USE, TrialWire.GESTURE -> gestures.contextClick(player,data[0]==TrialWire.USE);
                 case TrialWire.TAP -> gestures.trials.tap(player);
                 case TrialWire.CANCEL -> gestures.cancel(player);
             }

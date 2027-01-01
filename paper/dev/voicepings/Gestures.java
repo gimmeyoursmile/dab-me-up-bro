@@ -82,10 +82,10 @@ final class Gestures implements Listener {
     }
 
     void hello(Player p) { fx.meter(p,TrialWire.IDLE,0,0,1,0,null); }
-    void contextClick(Player p) {
+    void contextClick(Player p,boolean allowPing) {
         if (!available(p) || downed.down(p)) return;
         Player q=find(p,true);
-        if (q==null) { if (!trials.busy(p)) plugin.ping(p,null); return; }
+        if (q==null) { if (allowPing && !trials.busy(p)) plugin.ping(p,null); return; }
         if (!use(p,q,true,true)) p.sendActionBar(Component.text("Не получается. Для уступа присядь, для спасения освободи руку"));
     }
     boolean use(Player p,Player direct,boolean command) { return use(p,direct,command,false); }

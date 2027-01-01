@@ -23,6 +23,8 @@ public final class CoopClient {
 
     static void init() {
         HudElementRegistry.addLast(Identifier.parse("voicepings:rescue"), (g, delta) -> {
+            if (!Controls.on("enabled") || !Controls.on("hud") || !TrialHud.allowed(TrialWire.HUD)) return;
+            TrialHud.draw(g);
             var s = status;
             if (s == null) return;
             int x = g.guiWidth()/2, y = g.guiHeight()*3/4 - 22;
@@ -45,7 +47,7 @@ public final class CoopClient {
         poses.entrySet().removeIf(e -> e.getValue().phase() >= 1 || world.getEntity(e.getKey()) == null);
     }
     static void receive(Minecraft mc, CoopWire event) {
-        if (mc.level == null || mc.player == null) return;
+        if (mc.level == null || mc.player == null || !Controls.on("enabled")) return;
         if (mc.level != world) { clear(); world = mc.level; }
         var kind = event.kind();
         if (kind == HIDE || kind == BLEED || kind == HELPING) {
@@ -68,8 +70,10 @@ public final class CoopClient {
         if (kind != DAB_CLAP && kind != PULL && kind != SAVED) return;
         double x = (a.getX()+b.getX())/2, y = (a.getY()+b.getY())/2+1.35, z = (a.getZ()+b.getZ())/2;
         var sound = kind == DAB_CLAP ? SoundEvents.PLAYER_ATTACK_KNOCKBACK : kind == PULL ? SoundEvents.FISHING_BOBBER_THROW : SoundEvents.PLAYER_LEVELUP;
-        world.playLocalSound(x,y,z,sound,SoundSource.PLAYERS,.8f,1.2f,false);
-        for (int i = 0; i < 16; i++) {
+        float force=kind==DAB_CLAP?event.progress()/70f:.5f;
+        if (Controls.on("sounds") && TrialHud.allowed(TrialWire.SOUND)) world.playLocalSound(x,y,z,sound,SoundSource.PLAYERS,.45f+force,1.4f-force*.55f,false);
+        if (!Controls.on("particles") || !TrialHud.allowed(TrialWire.PARTICLES)) return;
+        for (int i = 0; i < 6+force*22; i++) {
             double angle = i*Math.PI/8;
             world.addParticle(kind == SAVED ? ParticleTypes.HEART : ParticleTypes.ELECTRIC_SPARK, x,y,z,
                     Math.cos(angle)*.13, .03+(i%3)*.04, Math.sin(angle)*.13);
@@ -78,7 +82,7 @@ public final class CoopClient {
 
     public static Pose pose(int id) {
         Motion m = poses.get(id);
-        if (m == null) return null;
+        if (m == null || !Controls.on("enabled") || !Controls.on("animations") || !TrialHud.allowed(TrialWire.ANIM)) return null;
         float t = m.phase();
         float fade = Math.min(1,Math.min(t,1-t)*10);
         float wave = (float)Math.sin(t*Math.PI);

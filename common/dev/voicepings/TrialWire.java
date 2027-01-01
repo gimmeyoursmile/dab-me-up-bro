@@ -5,7 +5,7 @@ import java.nio.ByteBuffer;
 /** The client sends intents only. Targets, deadlines, loads and results are server-owned. */
 public record TrialWire(int mode, int ticks, int value, int goal, int extra, int flags) {
     public static final String INPUT="voicepings:input_v3", DISPLAY="voicepings:display_v3";
-    public static final byte USE=1, TAP=2, CANCEL=3;
+    public static final byte USE=1, TAP=2, CANCEL=3, GESTURE=4;
     public static final int IDLE=0, DAB=1, LIFT=2, ANCHOR=3, HANG=4, REEL=5, CLEAR=6;
     public static final int HAND=1, PING=2, MAP=4, SOUND=8, PARTICLES=16, ANIM=32, HUD=64, DAMAGE=128;
     public static final int GREEN=45, HIGH=70, RED=85;
