@@ -7,6 +7,7 @@ import static dev.voicepings.Wire.*;
 class Checks {
     public static void main(String[] args) throws IOException {
         coop();
+        challenge();
         var here = new Point(-19000, UNKNOWN_Y, 12345);
         assert readRequest(request(null)) == null;
         assert readRequest(request(here)).equals(here);
@@ -41,6 +42,33 @@ class Checks {
         assert board.update(150, members, ping -> moved).get(room).size() == 2;
         assert board.update(151, Map.of(), ping -> moved).isEmpty();
         System.out.println("OK: group isolation, dimensions, leaving, mob movement, expiry, limits, protocol");
+    }
+
+    static void challenge() {
+        var emote=new Challenge.Rhythm();
+        emote.tap(true);
+        assert emote.result()==Challenge.Outcome.PLAIN;
+        for (int i=0;i<15;i++) emote.tap(true);
+        assert emote.result()==Challenge.Outcome.PLAIN : "one player cannot hurt a passive partner";
+        var overload=new Challenge.Rhythm();
+        for (int i=0;i<6;i++) { overload.tap(true); overload.tap(false); overload.tick(); overload.tick(); }
+        for (int i=0;i<48;i++) overload.tick();
+        assert overload.result()==Challenge.Outcome.OVERLOAD;
+        var rhythm=new Challenge.Rhythm();
+        for (int t=0;t<60;t++) {
+            if (t<18 && t%3==0 || t>=20 && t%7==0) rhythm.tap(t%2==0);
+            rhythm.tick();
+        }
+        assert rhythm.result()==Challenge.Outcome.PERFECT : rhythm.power+" "+rhythm.greenTicks;
+        assert Challenge.effort(0,0)<Challenge.effort(20,0);
+        assert Challenge.effort(20,0)<Challenge.effort(20,1);
+        assert Challenge.effort(20,1)==12;
+        for (int n=1;n<=5;n++) assert 12*n*2 < Challenge.duration(n);
+        var trial=new TrialWire(TrialWire.LIFT,105,22,28,3,53);
+        assert trial.equals(TrialWire.read(trial.encode()));
+        assert TrialWire.read(new byte[24])==null;
+        assert TrialWire.read(new TrialWire(1,10,101,100,3,0).encode())==null;
+        System.out.println("OK: plain / perfect / overload, solo spam, load and trial packets");
     }
 
     static void coop() throws IOException {

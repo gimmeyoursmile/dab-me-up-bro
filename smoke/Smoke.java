@@ -14,8 +14,25 @@ class Smoke {
         if (!cl.loadClass("dev.voicepings.mixin.MapCursor").isAssignableFrom(cl.loadClass("xaero.map.gui.GuiMap")))
             throw new AssertionError("Xaero cursor");
         System.out.println("OK: input, Xaero and both animation mixins");
+        // In the game the Fabric entrypoint runs inside Minecraft's constructor, before options exist.
+        // Supply an uninitialised instance only in this isolated, windowless test JVM.
+        var game = cl.loadClass("net.minecraft.client.Minecraft");
+        var instance = game.getDeclaredField("instance");
+        instance.setAccessible(true);
+        var allocator = Class.forName("sun.misc.Unsafe");
+        var singleton = allocator.getDeclaredField("theUnsafe");
+        singleton.setAccessible(true);
+        instance.set(null,allocator.getMethod("allocateInstance",Class.class).invoke(singleton.get(null),game));
         var main = cl.loadClass("dev.voicepings.PingClient");
         main.getMethod("onInitializeClient").invoke(main.getConstructor().newInstance());
+        var registry = cl.loadClass("net.fabricmc.fabric.impl.client.keymapping.KeyMappingRegistryImpl");
+        var bindings=registry.getDeclaredField("MODDED_KEY_BINDINGS");
+        bindings.setAccessible(true);
+        var names=new java.util.HashSet<String>();
+        for (var key : (java.util.List<?>)bindings.get(null)) names.add((String)key.getClass().getMethod("getName").invoke(key));
+        for (String name: new String[]{"use","tap","cancel","settings"})
+            if (!names.contains("key.voicepings."+name)) throw new AssertionError(name);
+        System.out.println("OK: four VoicePings key bindings registered");
         System.out.println("OK: Fabric entrypoint, HUD and networking registration");
     }
 }
