@@ -52,7 +52,9 @@ final class XaeroMarks {
             if (wp == null) {
                 boolean mob = !mark.mob().isEmpty();
                 String label = mob ? Component.translatable("entity.minecraft." + mark.mob()).getString() + " · " + mark.author() : mark.author();
-                wp = new Waypoint(p.x(), y, p.z(), label, mob ? "!" : "+", mob ? WaypointColor.RED : WaypointColor.AQUA);
+                boolean sos = CoopWire.SOS.equals(mark.mob());
+                if (sos) label = "SOS • Нужна помощь • " + mark.author();
+                wp = new Waypoint(p.x(), y, p.z(), label, sos ? "SOS" : mob ? "!" : "+", mob ? WaypointColor.RED : WaypointColor.AQUA);
                 wp.setTemporary(true);
                 wp.setVisibility(WaypointVisibilityType.GLOBAL);
                 wp.setYIncluded(p.y() != UNKNOWN_Y);
