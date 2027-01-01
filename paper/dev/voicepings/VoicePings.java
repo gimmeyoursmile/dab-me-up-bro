@@ -10,7 +10,9 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -22,6 +24,8 @@ import static dev.voicepings.Wire.*;
 public final class VoicePings extends JavaPlugin implements Listener, PluginMessageListener {
     private final VoiceGroups groups = new VoiceGroups();
     private Gestures gestures;
+    private CoopEffects fx;
+    private final Set<UUID> quick=new HashSet<>();
     Features features;
     private final Map<UUID,Integer> inputTick = new HashMap<>();
     private final Map<UUID, Long> lastPing = new HashMap<>();
@@ -45,7 +49,8 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
         var service = getServer().getServicesManager().load(BukkitVoicechatService.class);
         if (service == null) throw new IllegalStateException("Simple Voice Chat API unavailable");
         service.registerPlugin(groups);
-        gestures = new Gestures(this, groups, new CoopEffects(this));
+        fx = new CoopEffects(this);
+        gestures = new Gestures(this, groups, fx);
         getServer().getPluginManager().registerEvents(gestures, this);
         getServer().getPluginManager().registerEvents(gestures.downed, this);
         getServer().getPluginManager().registerEvents(this, this);
@@ -76,9 +81,18 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
             UUID id = p.getUniqueId();
             if (p.getListeningPluginChannels().contains(TrialWire.DISPLAY) && (heartbeat || !sent.containsKey(id)))
                 gestures.hello(p);
-            if (!modded(p)) { sent.remove(id); continue; }
             Room room = members.get(id);
-            Frame next = room == null || (!features.pings && !features.sos) ? Frame.OFF : new Frame(true, gestures.downed.withSOS(p,room.group(),marks.getOrDefault(room, List.of())));
+            boolean sync=modded(p);
+            boolean xaeroSOS=sync && CoopEffects.supports(p);
+            var regular=room==null ? List.<Mark>of() : marks.getOrDefault(room,List.of());
+            var all=room==null ? regular : gestures.downed.withSOS(p,room.group(),regular);
+            if (features.compass) {
+                // Partial channel support: a v1 client can render pings, but not SOS.
+                var visible=sync ? (xaeroSOS ? List.<Mark>of() : all.stream().filter(m->CoopWire.SOS.equals(m.mob())).toList()) : all;
+                fx.compass(p,visible);
+            }
+            if (!sync) { sent.remove(id); continue; }
+            Frame next = room == null || (!features.pings && !features.sos) ? Frame.OFF : new Frame(true, xaeroSOS ? all : regular);
             if (!next.equals(sent.get(id)) || (heartbeat && next.enabled())) {
                 p.sendPluginMessage(this, SYNC, encode(next));
                 sent.put(id, next);
@@ -121,9 +135,18 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (!(sender instanceof Player player)) return false;
         if (cmd.getName().equalsIgnoreCase("hand")) {
+            if (args.length==1 && args[0].equalsIgnoreCase("info")) { info(player); return true; }
+            if (args.length==1 && args[0].equalsIgnoreCase("quick")) {
+                if (!features.quickKey) { player.sendMessage(Component.text("Быстрая кнопка отключена на сервере")); return true; }
+                if (quick.add(player.getUniqueId())) player.sendMessage(Component.text("Пустая рука + ")
+                        .append(Component.keybind("key.swapOffhand")).append(Component.text(" — жест или пинг до выхода. Выключить: /hand quick")));
+                else { quick.remove(player.getUniqueId()); player.sendMessage(Component.text("Быстрая кнопка выключена")); }
+                return true;
+            }
             if (args.length==1 && args[0].equalsIgnoreCase("cancel")) { gestures.cancel(player); return true; }
             if (args.length==1 && args[0].equalsIgnoreCase("tap")) { gestures.trials.tap(player); return true; }
             if (args.length==1 && args[0].equalsIgnoreCase("streak")) { gestures.trials.showStreak(player); return true; }
+            if (args.length!=0) return false;
             if (!gestures.use(player, null, true)) player.sendActionBar(Component.text("Нужна пустая рука и игрок в прицеле до 3,5 м"));
             return true;
         }
@@ -133,6 +156,27 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
             player.sendActionBar(Component.text("Свои метки убраны"));
         } else return false;
         return true;
+    }
+
+    private void info(Player p) {
+        boolean hud=p.getListeningPluginChannels().contains(TrialWire.DISPLAY);
+        p.sendMessage(Component.text("VoicePings • "+(hud?"клиентский QTE":"текстовый QTE")
+                +" • "+(modded(p)?"метки Xaero":features.compass?"указатель":"без указателя")
+                +" • группа Simple Voice Chat: "+(groups.group(p)!=null?"есть":"нет"),NamedTextColor.AQUA));
+        p.sendMessage(Component.text("Пустая рука: /hand • Пинг: /vping • Отмена: /hand cancel"));
+        p.sendMessage(Component.text("QTE: ").append(hud ? Component.text("кнопка VoicePings") : fx.tapKey())
+                .append(Component.text(features.quickKey ? " • /hand quick: "+(quick.contains(p.getUniqueId())?"вкл":"выкл") : "")));
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST, ignoreCancelled=true)
+    public void swap(PlayerSwapHandItemsEvent e) {
+        var p=e.getPlayer();
+        if (!Gestures.available(p) || gestures.downed.down(p) || gestures.downed.helping(p)) return;
+        var action=gestures.trials.swap(p,quick.contains(p.getUniqueId()) && Gestures.freeHand(p));
+        if (action==Compatibility.Swap.NORMAL) return;
+        e.setCancelled(true);
+        if (action==Compatibility.Swap.TAP) gestures.trials.tap(p);
+        else gestures.contextClick(p,action==Compatibility.Swap.USE && features.pings && p.hasPermission("voicepings.use"));
     }
 
     void ping(Player player, Point map) {
@@ -192,22 +236,26 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
         var mark = ping.mark();
         var pt = mark.point();
         String y = pt.y() == UNKNOWN_Y ? "?" : Integer.toString(pt.y());
-        var target = mark.mob().isEmpty() ? Component.text("Метка") : Component.translatable("entity.minecraft." + mark.mob());
+        var target = Component.text(Compatibility.target(mark));
         var message = Component.text(mark.author() + " → ", NamedTextColor.AQUA).append(target)
                 .append(Component.text("  " + pt.x() + " " + y + " " + pt.z(), NamedTextColor.YELLOW));
         for (Player p : getServer().getOnlinePlayers()) {
             if (p.getWorld().equals(world) && modded(p)) continue;
             Room other = room(p);
-            if (other != null && other.group().equals(ping.room().group()))
+            if (other != null && other.group().equals(ping.room().group()) && !gestures.occupied(p))
                 p.sendActionBar(p.getWorld().equals(world) ? message : message.append(Component.text("  [" + world.getName() + "]")));
         }
     }
 
     @EventHandler public void changeWorld(PlayerChangedWorldEvent event) { forget(event.getPlayer()); }
-    @EventHandler public void quit(PlayerQuitEvent event) { forget(event.getPlayer()); }
+    @EventHandler public void quit(PlayerQuitEvent event) {
+        quick.remove(event.getPlayer().getUniqueId());
+        forget(event.getPlayer());
+    }
     @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
     public void death(PlayerDeathEvent event) { forget(event.getEntity()); }
     private void forget(Player p) {
+        fx.compass(p,List.of());
         inputTick.remove(p.getUniqueId());
         gestures.trials.clearPlayer(p);
         gestures.forget(p);

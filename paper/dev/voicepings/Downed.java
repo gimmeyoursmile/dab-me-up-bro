@@ -107,8 +107,10 @@ final class Downed implements Listener {
             speed.addTransientModifier(new AttributeModifier(slow, -.82, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
             if (fx.features.sos) for (Player viewer : Bukkit.getOnlinePlayers()) {
                 if (viewer == p || !viewer.canSee(p) || !group.equals(groups.group(viewer))) continue;
-                viewer.sendActionBar(Component.text("SOS • " + p.getName() + " • " + p.getWorld().getName() + "  "
-                        + here.getBlockX()+" "+here.getBlockY()+" "+here.getBlockZ(), NamedTextColor.RED));
+                var alert=Component.text("SOS • " + p.getName() + " • " + p.getWorld().getName() + "  "
+                        + here.getBlockX()+" "+here.getBlockY()+" "+here.getBlockZ(), NamedTextColor.RED);
+                if (gestures.occupied(viewer)) viewer.sendMessage(alert);
+                else viewer.sendActionBar(alert);
                 if (fx.features.sounds) viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, .6f);
             }
             return;
@@ -178,7 +180,7 @@ final class Downed implements Listener {
     }
 
     List<Wire.Mark> withSOS(Player viewer, UUID group, List<Wire.Mark> regular) {
-        if (!fx.features.sos || fallen.isEmpty() || group == null || !CoopEffects.supports(viewer)) return regular;
+        if (!fx.features.sos || fallen.isEmpty() || group == null) return regular;
         List<Wire.Mark> marks = new ArrayList<>();
         for (Fall f : fallen.values()) {
             if (!group.equals(f.group) || !group.equals(groups.group(f.p)) || viewer.getWorld() != f.p.getWorld()
