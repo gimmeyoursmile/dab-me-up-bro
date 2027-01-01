@@ -11,6 +11,7 @@ class Checks {
     public static void main(String[] args) throws IOException {
         coop();
         challenge();
+        animation();
         compatibility();
         upgrade();
         var here = new Point(-19000, UNKNOWN_Y, 12345);
@@ -170,6 +171,101 @@ class Checks {
         assert TrialWire.read(new byte[24])==null;
         assert TrialWire.read(new TrialWire(1,10,101,100,3,0).encode())==null;
         System.out.println("OK: plain / perfect / overload, solo spam, load and trial packets");
+    }
+
+    static void animation() {
+        assert DabAnim.wrapDegrees(0f)==0f;
+        assert near(DabAnim.wrapDegrees(190f), -170f);
+        assert near(DabAnim.wrapDegrees(-190f), 170f);
+        assert near(DabAnim.wrapDegrees(540f), -180f);
+        assert near(DabAnim.faceDelta(0f, 1f, 0f, 34f), 0f);
+        assert near(DabAnim.faceDelta(1f, 0f, 0f, 34f), -34f);
+        assert near(DabAnim.faceDelta(-1f, 0f, 0f, 34f), 34f);
+        assert near(DabAnim.faceDelta(0f, -1f, 170f, 34f), 10f);
+        assert DabAnim.faceDelta(0f, 0f, 123f, 34f)==0f;
+        assert DabAnim.faceDelta(0f, 1f, 0f, 0f)==0f;
+        assert near(DabAnim.smooth(-1f), 0f) && near(DabAnim.smooth(.5f), .5f) && near(DabAnim.smooth(2f), 1f);
+        assert near(DabAnim.ramp(.5f, .5f, 1f), 0f) && near(DabAnim.ramp(.75f, .5f, 1f), .5f);
+        assert DabAnim.ramp(.2f, .5f, .5f)==0f && DabAnim.ramp(.6f, .5f, .5f)==1f;
+        assert near(DabAnim.edge(0f, .2f, .8f), 0f) && near(DabAnim.edge(.5f, .2f, .8f), 1f)
+                && near(DabAnim.edge(1f, .2f, .8f), 0f);
+        assert DabAnim.contact(CoopWire.Kind.DAB_CLAP)==DabAnim.CLAP_CONTACT;
+        assert DabAnim.contact(CoopWire.Kind.DAB_OVERLOAD)==DabAnim.OVERLOAD_CONTACT;
+        assert DabAnim.contact(CoopWire.Kind.PULL)<0f && DabAnim.contact(CoopWire.Kind.REACH)<0f;
+        var joint = new DabAnim.Joint(.1f, .2f, .3f, 4f, 5f, 6f);
+        var mirrored = joint.mirror();
+        assert near(mirrored.xRot(), .1f) && near(mirrored.yRot(), -.2f) && near(mirrored.zRot(), -.3f);
+        assert near(mirrored.x(), -4f) && near(mirrored.y(), 5f) && near(mirrored.z(), 6f);
+        assert DabAnim.Joint.ZERO.isZero() && DabAnim.Pose.ZERO.isZero();
+        assert !DabAnim.Pose.ZERO.withTurn(1f).isZero();
+        for (var kind : List.of(CoopWire.Kind.DAB_QTE, CoopWire.Kind.DAB_CLAP, CoopWire.Kind.DAB_OVERLOAD)) {
+            assert DabAnim.turnsTowardPartner(kind);
+            assert DabAnim.faceWeight(kind, 0f)==0f && DabAnim.faceWeight(kind, 1f)==0f;
+            assert DabAnim.faceWeight(kind, .5f)>0f;
+            for (boolean actor : new boolean[]{true, false}) {
+                assert DabAnim.pose(kind, 0f, 70, actor).isZero();
+                assert DabAnim.pose(kind, 1f, 70, actor).isZero();
+            }
+            var actor = DabAnim.pose(kind, .5f, 70, true);
+            var partner = DabAnim.pose(kind, .5f, 70, false);
+            assert !actor.isZero();
+            assert partner.equals(actor.mirror()) : kind;
+            var turned = actor.withTurn(12.5f);
+            assert turned.turn()==12.5f && turned.rightArm().equals(actor.rightArm())
+                    && turned.lean()==actor.lean();
+        }
+        for (var kind : List.of(CoopWire.Kind.REACH, CoopWire.Kind.REACH_DOWN, CoopWire.Kind.PULL,
+                CoopWire.Kind.REVIVE, CoopWire.Kind.SAVED)) {
+            assert !DabAnim.turnsTowardPartner(kind) && DabAnim.faceWeight(kind, .5f)==0f;
+        }
+        for (var kind : List.of(CoopWire.Kind.STOP, CoopWire.Kind.BLEED, CoopWire.Kind.HELPING, CoopWire.Kind.HIDE)) {
+            assert DabAnim.pose(kind, .5f, 70, true).isZero();
+        }
+        var q1 = DabAnim.pose(CoopWire.Kind.DAB_QTE, .42f, 40, true);
+        var q2 = DabAnim.pose(CoopWire.Kind.DAB_QTE, .50f, 40, true);
+        assert !q1.equals(q2) : "QTE must bounce and sway";
+        assert !q1.body().isZero() && !q1.head().isZero() && !q1.rightArm().isZero()
+                && !q1.leftArm().isZero() && !q1.rightLeg().isZero() && !q1.leftLeg().isZero();
+        assert q1.rightArm().xRot() < -.2f && q1.body().xRot() > 0f && q1.lean() > 0f && q1.roll() != 0f;
+        var clapDraw = DabAnim.pose(CoopWire.Kind.DAB_CLAP, .20f, 70, true);
+        var clapWeak = DabAnim.pose(CoopWire.Kind.DAB_CLAP, DabAnim.CLAP_CONTACT, 0, true);
+        var clapHit = DabAnim.pose(CoopWire.Kind.DAB_CLAP, DabAnim.CLAP_CONTACT, 70, true);
+        assert clapDraw.lean() < 0f && clapDraw.step() < 0f && clapDraw.body().yRot() > 0f;
+        assert clapHit.lean() > 0f && clapHit.step() > 0f && clapHit.body().yRot() < 0f;
+        assert clapHit.rightArm().xRot() < -.5f && clapHit.leftArm().xRot() > 0f;
+        assert Math.abs(clapHit.rightArm().xRot()) > Math.abs(clapWeak.rightArm().xRot());
+        assert Math.abs(clapHit.lean()) > Math.abs(clapWeak.lean());
+        var wind = DabAnim.pose(CoopWire.Kind.DAB_OVERLOAD, .28f, 70, true);
+        var hit = DabAnim.pose(CoopWire.Kind.DAB_OVERLOAD, DabAnim.OVERLOAD_CONTACT, 70, true);
+        assert wind.rightArm().xRot() > .3f && wind.body().yRot() > 0f;
+        assert wind.lean() < 0f && wind.step() < 0f && wind.reach() < 0f;
+        assert hit.rightArm().xRot() < -.8f && hit.body().yRot() < 0f;
+        assert hit.lean() > 0f && hit.step() > 0f && hit.reach() > 0f;
+        assert Math.abs(hit.rightArm().xRot()) > Math.abs(clapHit.rightArm().xRot());
+        assert hit.lean() > clapHit.lean() && hit.step() > clapHit.step() && hit.reach() > clapHit.reach();
+        var reach = DabAnim.pose(CoopWire.Kind.REACH, .5f, 0, true);
+        assert near(reach.reach(), 1f) && near(reach.rightArm().xRot(), -1.42f)
+                && near(reach.rightArm().yRot(), -.18f) && near(reach.rightArm().zRot(), .06f);
+        var reachDown = DabAnim.pose(CoopWire.Kind.REACH_DOWN, .5f, 0, true);
+        assert near(reachDown.reach(), .68f) && near(reachDown.rightArm().xRot(), -.77f)
+                && near(reachDown.rightArm().yRot(), -.12f) && near(reachDown.rightArm().zRot(), .1f);
+        var pullActor = DabAnim.pose(CoopWire.Kind.PULL, .5f, 0, true);
+        assert near(pullActor.reach(), 1f) && near(pullActor.rightArm().xRot(), -1.55f)
+                && near(pullActor.leftArm().xRot(), -.9f) && near(pullActor.rightArm().zRot(), .13f);
+        var pullPartner = DabAnim.pose(CoopWire.Kind.PULL, .5f, 0, false);
+        assert near(pullPartner.reach(), 1f) && near(pullPartner.rightArm().xRot(), -2.75f)
+                && near(pullPartner.leftArm().xRot(), -2.75f);
+        var revive = DabAnim.pose(CoopWire.Kind.REVIVE, .5f, 0, true);
+        assert near(revive.reach(), .68f+.14f*(float)Math.sin(12.5f)) && near(revive.rightArm().xRot(), -.9f)
+                && near(revive.leftArm().xRot(), -.9f);
+        var saved = DabAnim.pose(CoopWire.Kind.SAVED, .5f, 0, true);
+        assert near(saved.reach(), 1f) && near(saved.rightArm().xRot(), -2.2f)
+                && near(saved.rightArm().zRot(), .32f) && near(saved.leftArm().xRot(), -2.2f);
+        System.out.println("OK: dab, clap, overload wind-up, partner mirroring, turn math and legacy poses");
+    }
+
+    static boolean near(float a, float b) {
+        return Math.abs(a-b)<1e-4f;
     }
 
     static void coop() throws IOException {

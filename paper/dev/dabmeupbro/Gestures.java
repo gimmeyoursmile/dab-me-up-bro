@@ -228,7 +228,8 @@ final class Gestures implements Listener {
             }));
             cooldown.put(p.getUniqueId(),now+60);
         }
-        fx.scene(DAB_CLAP,a,b,20,power);
+        boolean overload = result == Challenge.Outcome.OVERLOAD;
+        fx.scene(overload ? DAB_OVERLOAD : DAB_CLAP, a, b, overload ? 34 : 20, power);
     }
     void pull(Player high, Player low) {
         Location start = low.getLocation();
@@ -332,10 +333,15 @@ final class Gestures implements Listener {
             }
         }
         for (Pair pair : List.copyOf(active)) {
-            if (now >= pair.end || !available(pair.a) || !available(pair.b) || pair.a.getWorld() != pair.b.getWorld()
-                    || (pair.action == CoopRules.Action.PULL && !advance(pair))) {
+            boolean expired = now >= pair.end;
+            boolean invalid = !available(pair.a) || !available(pair.b) || pair.a.getWorld() != pair.b.getWorld();
+            boolean failed = !expired && !invalid && pair.action == CoopRules.Action.PULL && !advance(pair);
+            if (expired || invalid || failed) {
                 active.remove(pair);
-                fx.scene(STOP,pair.a,pair.b,0);
+                // The overload animation is longer than the 20-tick movement pair and settles on its own.
+                if (!(expired && !invalid && pair.action == CoopRules.Action.CLAP)) {
+                    fx.scene(STOP,pair.a,pair.b,0);
+                }
             }
         }
     }

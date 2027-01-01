@@ -80,6 +80,7 @@ final class Trials {
     void dab(Player a,Player b) {
         var s=new Session(a,DAB,now+60);
         s.links.add(b); add(s,a); add(s,b);
+        scene(s,CoopWire.Kind.DAB_QTE,b,60);
         display(s);
     }
     void lift(Player a,Player b) {
@@ -295,6 +296,7 @@ final class Trials {
         }
     }
     private void close(Session s) {
+        if (s.mode==DAB && !s.links.isEmpty()) fx.scene(CoopWire.Kind.STOP,s.anchor,s.last(),0);
         gestures.endOffer(s.anchor);
         release(s,s.anchor);
         for (var p:s.links) release(s,p);

@@ -6,14 +6,14 @@ class Smoke {
     public static void main(String[] args) throws Exception {
         ClassLoader cl = new Knot(EnvType.CLIENT).init(new String[] {"--gameDir", "."});
         for (String name : new String[]{"net.minecraft.client.MouseHandler", "net.minecraft.client.KeyboardHandler", "net.minecraft.client.model.player.PlayerModel",
-                "net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer"}) {
+                "net.minecraft.client.renderer.entity.player.AvatarRenderer", "net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer"}) {
             var target = cl.loadClass(name);
             if (Arrays.stream(target.getDeclaredMethods()).noneMatch(m -> m.getName().contains("dabmeupbro")))
                 throw new AssertionError(name);
         }
         if (!cl.loadClass("dev.dabmeupbro.mixin.MapCursor").isAssignableFrom(cl.loadClass("xaero.map.gui.GuiMap")))
             throw new AssertionError("Xaero cursor");
-        System.out.println("OK: input, Xaero and both animation mixins");
+        System.out.println("OK: input, Xaero and animation mixins");
         // In the game the Fabric entrypoint runs inside Minecraft's constructor, before options exist.
         // Supply an uninitialised instance only in this isolated, windowless test JVM.
         var game = cl.loadClass("net.minecraft.client.Minecraft");

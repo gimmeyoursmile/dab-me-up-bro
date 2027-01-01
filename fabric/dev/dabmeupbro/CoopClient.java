@@ -1,6 +1,7 @@
 package dev.dabmeupbro;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -13,10 +14,16 @@ import static dev.dabmeupbro.CoopWire.Kind.*;
 /** Presentation only. Elapsed time interpolates poses, never decides gameplay outcomes. */
 public final class CoopClient {
     private record Motion(CoopWire event, long start) {
-        float phase() { return Math.clamp((System.nanoTime()-start)/(event.ticks()*50_000_000f), 0f, 1f); }
+        float phase() {
+            if (event.ticks() <= 0) return 1f;
+            double elapsed = (double)(System.nanoTime() - start);
+            return Math.clamp((float)(elapsed / (event.ticks() * 50_000_000.0)), 0f, 1f);
+        }
     }
-    public record Pose(float raise, float cross, float roll, float other, float reach) {}
+    private record Impact(CoopWire.Kind kind, int actor, int partner, long due,
+                          double x, double y, double z, float force) {}
     private static final ConcurrentHashMap<Integer, Motion> poses = new ConcurrentHashMap<>();
+    private static final ConcurrentLinkedQueue<Impact> impacts = new ConcurrentLinkedQueue<>();
     private static ClientLevel world;
     private static CoopWire status;
     private static long received;
@@ -39,12 +46,17 @@ public final class CoopClient {
             g.centeredText(Minecraft.getInstance().font,text,x,y,0xffffffff);
         });
     }
-    static void clear() { world = null; poses.clear(); status = null; }
+    static void clear() { world = null; poses.clear(); impacts.clear(); status = null; }
     static void tick(Minecraft mc) {
         if (world == null) return;
         if (mc.level != world || mc.player == null) { clear(); return; }
-        if (mc.player.isDeadOrDying() || System.nanoTime()-received > 2_000_000_000L) status = null;
-        poses.entrySet().removeIf(e -> e.getValue().phase() >= 1 || world.getEntity(e.getKey()) == null);
+        long now = System.nanoTime();
+        if (mc.player.isDeadOrDying() || now-received > 2_000_000_000L) status = null;
+        boolean flush = !canAnimate();
+        for (Impact impact : impacts) {
+            if ((flush || now >= impact.due()) && impacts.remove(impact)) emitImpact(impact);
+        }
+        poses.entrySet().removeIf(e -> e.getValue().phase() >= 1f || world.getEntity(e.getKey()) == null);
     }
     static void receive(Minecraft mc, CoopWire event) {
         if (mc.level == null || mc.player == null) return;
@@ -62,7 +74,8 @@ public final class CoopClient {
         }
         if (!Controls.on("enabled")) return;
         if (kind == STOP) {
-            poses.values().removeIf(m -> m.event.actor() == event.actor() && m.event.partner() == event.partner());
+            poses.values().removeIf(m -> samePair(m.event(), event));
+            impacts.removeIf(i -> samePair(i.actor(), i.partner(), event));
             return;
         }
         if (event.ticks() <= 0) return;
@@ -70,39 +83,105 @@ public final class CoopClient {
         var b = world.getEntity(event.partner());
         if (a == null || b == null) return;
         Motion m = new Motion(event, System.nanoTime());
-        poses.put(event.actor(),m);
-        if (kind == DAB_CLAP || kind == PULL || kind == SAVED) poses.put(event.partner(),m);
-        if (kind != DAB_CLAP && kind != PULL && kind != SAVED) return;
+        switch (kind) {
+            case DAB_QTE, DAB_CLAP, DAB_OVERLOAD, PULL, SAVED -> {
+                poses.put(event.actor(), m);
+                poses.put(event.partner(), m);
+            }
+            case REACH, REACH_DOWN, REVIVE -> poses.put(event.actor(), m);
+            default -> { return; }
+        }
         double x = (a.getX()+b.getX())/2, y = (a.getY()+b.getY())/2+1.35, z = (a.getZ()+b.getZ())/2;
-        var sound = kind == DAB_CLAP ? SoundEvents.PLAYER_ATTACK_KNOCKBACK : kind == PULL ? SoundEvents.FISHING_BOBBER_THROW : SoundEvents.PLAYER_LEVELUP;
-        float force=kind==DAB_CLAP?event.progress()/70f:.5f;
-        if (Controls.on("sounds") && TrialHud.allowed(TrialWire.SOUND)) world.playLocalSound(x,y,z,sound,SoundSource.PLAYERS,.45f+force,1.4f-force*.55f,false);
-        if (!Controls.on("particles") || !TrialHud.allowed(TrialWire.PARTICLES)) return;
-        for (int i = 0; i < 6+force*22; i++) {
-            double angle = i*Math.PI/8;
-            world.addParticle(kind == SAVED ? ParticleTypes.HEART : ParticleTypes.ELECTRIC_SPARK, x,y,z,
-                    Math.cos(angle)*.13, .03+(i%3)*.04, Math.sin(angle)*.13);
+        float force = kind == DAB_CLAP || kind == DAB_OVERLOAD ? Math.clamp(event.progress()/70f, 0f, 1f) : .5f;
+        if (kind == DAB_CLAP || kind == DAB_OVERLOAD) {
+            long due = m.start() + (long)(DabAnim.contact(kind) * event.ticks() * 50_000_000.0);
+            var impact = new Impact(kind, event.actor(), event.partner(), due, x, y, z, force);
+            if (canAnimate()) impacts.add(impact);
+            else emitImpact(impact);
+        } else if (kind == PULL || kind == SAVED) {
+            emitImpact(new Impact(kind, event.actor(), event.partner(), 0, x, y, z, force));
         }
     }
 
-    public static Pose pose(int id) {
-        Motion m = poses.get(id);
-        if (m == null || !Controls.on("enabled") || !Controls.on("animations") || !TrialHud.allowed(TrialWire.ANIM)) return null;
-        float t = m.phase();
-        float fade = Math.min(1,Math.min(t,1-t)*10);
-        float wave = (float)Math.sin(t*Math.PI);
-        boolean helper = id == m.event.actor();
-        return switch (m.event.kind()) {
-            case DAB_CLAP -> {
-                float strength=.78f+m.event.progress()/140f;
-                yield new Pose(-1.65f*wave*strength,-.48f*wave,.25f*wave,-.52f*wave*strength,wave*strength);
+    private static boolean canAnimate() {
+        return Controls.on("enabled") && Controls.on("animations") && TrialHud.allowed(TrialWire.ANIM);
+    }
+    private static boolean samePair(CoopWire a, CoopWire b) {
+        return samePair(a.actor(), a.partner(), b);
+    }
+    private static boolean samePair(int a, int b, CoopWire other) {
+        return (a == other.actor() && b == other.partner()) || (a == other.partner() && b == other.actor());
+    }
+    private static void emitImpact(Impact impact) {
+        ClientLevel level = world;
+        if (level == null) return;
+        var kind = impact.kind();
+        float force = impact.force();
+        if (Controls.on("sounds") && TrialHud.allowed(TrialWire.SOUND)) {
+            var sound = switch (kind) {
+                case DAB_CLAP, DAB_OVERLOAD -> SoundEvents.PLAYER_ATTACK_KNOCKBACK;
+                case PULL -> SoundEvents.FISHING_BOBBER_THROW;
+                case SAVED -> SoundEvents.PLAYER_LEVELUP;
+                default -> null;
+            };
+            if (sound != null) {
+                float volume = kind == DAB_OVERLOAD ? .55f+.55f*force : .45f+force;
+                float pitch = kind == DAB_OVERLOAD ? 1.25f-.45f*force : 1.4f-force*.55f;
+                level.playLocalSound(impact.x(), impact.y(), impact.z(), sound, SoundSource.PLAYERS, volume, pitch, false);
             }
-            case REACH -> new Pose(-1.42f*fade,-.18f*fade,.06f*fade,0,fade);
-            case REACH_DOWN -> new Pose(-.77f*fade,-.12f*fade,.1f*fade,0,.68f*fade);
-            case PULL -> new Pose(helper ? -(.75f+1.6f*t)*fade : -2.75f*fade,0,.13f*fade,helper ? -.9f*wave : -2.75f*fade,wave);
-            case REVIVE -> new Pose(-.9f*fade,.1f*fade,0,-.9f*fade,(.68f+.14f*(float)Math.sin(t*25))*fade);
-            case SAVED -> new Pose(-2.2f*wave,0,.32f*wave,-2.2f*wave,wave);
-            default -> null;
-        };
+        }
+        if (!Controls.on("particles") || !TrialHud.allowed(TrialWire.PARTICLES)) return;
+        double x = impact.x(), y = impact.y(), z = impact.z();
+        if (kind == DAB_OVERLOAD) {
+            int sparks = 12 + (int)(force*32);
+            for (int j = 0; j < sparks; j++) {
+                double angle = j*Math.PI*2/sparks;
+                level.addParticle(ParticleTypes.ELECTRIC_SPARK, x, y, z,
+                        Math.cos(angle)*(.15+.05*(j%3)), .04+(j%3)*.04, Math.sin(angle)*(.15+.05*(j%3)));
+            }
+            int crits = 10 + (int)(force*22);
+            for (int j = 0; j < crits; j++) {
+                double angle = j*Math.PI*2/crits;
+                level.addParticle(ParticleTypes.CRIT, x, y, z,
+                        Math.cos(angle)*(.08+.06*(j%4)), .05+(j%3)*.05, Math.sin(angle)*(.08+.06*(j%4)));
+            }
+            return;
+        }
+        int count = 6 + (int)(force*22);
+        for (int j = 0; j < count; j++) {
+            double angle = j*Math.PI/8;
+            level.addParticle(kind == SAVED ? ParticleTypes.HEART : ParticleTypes.ELECTRIC_SPARK, x, y, z,
+                    Math.cos(angle)*.13, .03+(j%3)*.04, Math.sin(angle)*.13);
+        }
+    }
+
+    /** Joint-only sample for the player model and first-person hand. */
+    public static DabAnim.Pose pose(int id) {
+        return sample(id, 0f, false);
+    }
+
+    /** Full sample including the root yaw adjustment toward the partner, in degrees. */
+    public static DabAnim.Pose pose(int id, float currentYaw) {
+        return sample(id, currentYaw, true);
+    }
+
+    private static DabAnim.Pose sample(int id, float currentYaw, boolean wantTurn) {
+        if (!canAnimate()) return null;
+        Motion m = poses.get(id);
+        if (m == null) return null;
+        float t = m.phase();
+        if (t >= 1f) return null;
+        var event = m.event();
+        var pose = DabAnim.pose(event.kind(), t, event.progress(), id == event.actor());
+        if (!wantTurn || !DabAnim.turnsTowardPartner(event.kind()) || world == null) return pose;
+        int otherId = id == event.actor() ? event.partner() : event.actor();
+        var self = world.getEntity(id);
+        var other = world.getEntity(otherId);
+        if (self == null || other == null) return pose;
+        float dx = (float)(other.getX() - self.getX());
+        float dz = (float)(other.getZ() - self.getZ());
+        float turn = DabAnim.faceDelta(dx, dz, currentYaw, DabAnim.MAX_TURN)
+                * DabAnim.faceWeight(event.kind(), t);
+        return pose.withTurn(turn);
     }
 }

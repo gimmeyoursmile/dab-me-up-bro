@@ -111,9 +111,13 @@ final class CoopEffects {
         for (var viewer : a.getWorld().getNearbyPlayers(center, 32)) {
             if (viewer.getLocation().distanceSquared(center) > 1024 || !viewer.canSee(a) || !viewer.canSee(b) || !audience.test(viewer)) continue;
             if (supports(viewer)) send(viewer, packet);
-            else if (kind == DAB_CLAP || kind == PULL) {
-                if (features.sounds) viewer.playSound(center, kind == DAB_CLAP ? Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK : Sound.BLOCK_NOTE_BLOCK_PLING, .5f+power*.008f, 1.3f);
-                if (features.particles) viewer.spawnParticle(Particle.CRIT, center.clone().add(0,1.3,0), 5+power/5,.25,.15,.25,.06);
+            else if (kind == DAB_CLAP || kind == DAB_OVERLOAD || kind == PULL) {
+                boolean knockback = kind != PULL;
+                if (features.sounds) viewer.playSound(center, knockback ? Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK : Sound.BLOCK_NOTE_BLOCK_PLING, .5f+power*.008f, kind == DAB_OVERLOAD ? 1.1f : 1.3f);
+                if (features.particles) {
+                    viewer.spawnParticle(Particle.CRIT, center.clone().add(0,1.3,0), 5+power/5+(kind == DAB_OVERLOAD ? 4 : 0), .25,.15,.25,.06);
+                    if (kind == DAB_OVERLOAD) viewer.spawnParticle(Particle.ELECTRIC_SPARK, center.clone().add(0,1.3,0), 8, .3,.2,.3,.08);
+                }
             }
         }
     }

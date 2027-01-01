@@ -6,7 +6,9 @@ import java.nio.ByteBuffer;
 public record CoopWire(Kind kind, int actor, int partner, int ticks, int progress) {
     public static final String CHANNEL = "dabmeupbro:coop_v1";
     public static final String SOS = "@sos";
-    public enum Kind { REACH, REACH_DOWN, DAB_CLAP, PULL, REVIVE, SAVED, STOP, BLEED, HELPING, HIDE }
+    public enum Kind { REACH, REACH_DOWN, DAB_CLAP, PULL, REVIVE, SAVED, STOP, BLEED, HELPING, HIDE,
+        // Appended so older clients ignore the new presentation kinds as unknown ordinals.
+        DAB_QTE, DAB_OVERLOAD }
 
     public byte[] encode() {
         return ByteBuffer.allocate(17).put((byte)kind.ordinal()).putInt(actor).putInt(partner)
