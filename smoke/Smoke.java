@@ -5,7 +5,7 @@ import java.util.Arrays;
 class Smoke {
     public static void main(String[] args) throws Exception {
         ClassLoader cl = new Knot(EnvType.CLIENT).init(new String[] {"--gameDir", "."});
-        for (String name : new String[]{"net.minecraft.client.MouseHandler", "net.minecraft.client.model.player.PlayerModel",
+        for (String name : new String[]{"net.minecraft.client.MouseHandler", "net.minecraft.client.KeyboardHandler", "net.minecraft.client.model.player.PlayerModel",
                 "net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer"}) {
             var target = cl.loadClass(name);
             if (Arrays.stream(target.getDeclaredMethods()).noneMatch(m -> m.getName().contains("voicepings")))

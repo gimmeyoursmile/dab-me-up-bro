@@ -57,14 +57,14 @@ with TemporaryDirectory() as tmp:
     for jar in [mini, match(mods, 'fabric-api-*+26.3.jar')]:
         with ZipFile(jar) as archive:
             for name in archive.namelist():
-                if name.endswith('.jar') and Path(name).name.startswith(('xaerolib-', 'fabric-api-base-', 'fabric-lifecycle-events-', 'fabric-networking-api-', 'fabric-rendering-v1-')):
+                if name.endswith('.jar') and Path(name).name.startswith(('xaerolib-', 'fabric-api-base-', 'fabric-lifecycle-events-', 'fabric-networking-api-', 'fabric-rendering-v1-', 'fabric-key-mapping-api-')):
                     nested = root/Path(name).name
                     nested.write_bytes(archive.read(name))
                     client.append(nested)
     for side, cp in [('paper', server), ('fabric', client)]:
         out = root/side
         compile_to(out, [*Path('common').rglob('*.java'), *Path(side).rglob('*.java')], cp)
-        jar = dist/f'VoicePings-{side}-26.3-2.0.0.jar'
+        jar = dist/f'VoicePings-{side}-26.3-3.0.0.jar'
         run([jdk/'jar', '--create', '--file', jar, '-C', out, '.', '-C', Path(side)/'resources', '.'], check=True)
         print(jar, flush=True)
     tests = root/'tests'
