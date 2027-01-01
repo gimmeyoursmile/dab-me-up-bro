@@ -83,16 +83,12 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
                 gestures.hello(p);
             Room room = members.get(id);
             boolean sync=modded(p);
-            boolean xaeroSOS=sync && CoopEffects.supports(p);
+            boolean coop=CoopEffects.supports(p);
             var regular=room==null ? List.<Mark>of() : marks.getOrDefault(room,List.of());
             var all=room==null ? regular : gestures.downed.withSOS(p,room.group(),regular);
-            if (features.compass) {
-                // Partial channel support: a v1 client can render pings, but not SOS.
-                var visible=sync ? (xaeroSOS ? List.<Mark>of() : all.stream().filter(m->CoopWire.SOS.equals(m.mob())).toList()) : all;
-                fx.compass(p,visible);
-            }
+            if (features.compass) fx.compass(p,Compatibility.focus(all,sync,coop,p.getX(),p.getY(),p.getZ()));
             if (!sync) { sent.remove(id); continue; }
-            Frame next = room == null || (!features.pings && !features.sos) ? Frame.OFF : new Frame(true, xaeroSOS ? all : regular);
+            Frame next = room == null || (!features.pings && !features.sos) ? Frame.OFF : new Frame(true, coop ? all : regular);
             if (!next.equals(sent.get(id)) || (heartbeat && next.enabled())) {
                 p.sendPluginMessage(this, SYNC, encode(next));
                 sent.put(id, next);
@@ -255,7 +251,7 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
     @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
     public void death(PlayerDeathEvent event) { forget(event.getEntity()); }
     private void forget(Player p) {
-        fx.compass(p,List.of());
+        fx.compass(p,null);
         inputTick.remove(p.getUniqueId());
         gestures.trials.clearPlayer(p);
         gestures.forget(p);

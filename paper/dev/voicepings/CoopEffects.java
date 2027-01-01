@@ -42,9 +42,8 @@ final class CoopEffects {
     }
 
     // A vanilla boss bar is private to its recipient and leaves the action bar for interactions.
-    void compass(Player p, List<Wire.Mark> marks) {
+    void compass(Player p, Wire.Mark mark) {
         var id=p.getUniqueId();
-        var mark=Compatibility.focus(marks,p.getX(),p.getY(),p.getZ());
         if (mark==null) {
             var previous=compasses.remove(id);
             if (previous!=null) p.hideBossBar(previous);

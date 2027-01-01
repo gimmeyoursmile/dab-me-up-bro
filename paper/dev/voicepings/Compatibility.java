@@ -16,8 +16,10 @@ final class Compatibility {
         return Swap.NORMAL;
     }
 
-    // SOS entries come first, then ordinary pings in creation order.
-    static Mark focus(List<Mark> marks, double x, double y, double z) {
+    // SOS entries come first, then ordinary pings in creation order. A v1 client
+    // already renders regular marks but doesn't understand SOS marks.
+    static Mark focus(List<Mark> marks, boolean sync, boolean coop, double x, double y, double z) {
+        if (marks.isEmpty() || (sync && coop)) return null;
         Mark nearest = null;
         double best = Double.POSITIVE_INFINITY;
         for (var mark : marks) {
@@ -25,7 +27,7 @@ final class Compatibility {
             double distance = distance(mark.point(), x, y, z);
             if (distance < best) { nearest = mark; best = distance; }
         }
-        return nearest != null || marks.isEmpty() ? nearest : marks.getLast();
+        return nearest != null || sync ? nearest : marks.getLast();
     }
 
     static double distance(Point pt, double x, double y, double z) {

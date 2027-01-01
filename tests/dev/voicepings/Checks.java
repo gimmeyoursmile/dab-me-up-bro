@@ -3,11 +3,14 @@ package dev.voicepings;
 import java.util.*;
 import java.io.IOException;
 import static dev.voicepings.Wire.*;
+import static dev.voicepings.Compatibility.*;
+import static dev.voicepings.TrialWire.*;
 
 class Checks {
     public static void main(String[] args) throws IOException {
         coop();
         challenge();
+        compatibility();
         var here = new Point(-19000, UNKNOWN_Y, 12345);
         assert readRequest(request(null)) == null;
         assert readRequest(request(here)).equals(here);
@@ -42,6 +45,44 @@ class Checks {
         assert board.update(150, members, ping -> moved).get(room).size() == 2;
         assert board.update(151, Map.of(), ping -> moved).isEmpty();
         System.out.println("OK: group isolation, dimensions, leaving, mob movement, expiry, limits, protocol");
+    }
+
+    static void compatibility() {
+        assert swap(IDLE,false,false,true,false)==Swap.NORMAL;
+        assert swap(IDLE,false,false,true,true)==Swap.USE;
+        for (int mode : new int[]{DAB,ANCHOR,LIFT}) {
+            assert swap(mode,true,false,true,true)==Swap.TAP;
+            assert swap(mode,true,false,false,true)==Swap.NORMAL;
+        }
+        assert swap(DAB,false,false,true,false)==Swap.TAP;
+        assert swap(ANCHOR,false,true,true,false)==Swap.NORMAL;
+        assert swap(ANCHOR,false,true,true,true)==Swap.EXTEND;
+        assert swap(LIFT,false,false,true,true)==Swap.NORMAL;
+        assert swap(REEL,true,false,true,true)==Swap.NORMAL;
+        var a=new Challenge.TapGate();
+        var b=new Challenge.TapGate();
+        assert a.accept(0) && b.accept(0);
+        assert !a.accept(0) && !a.accept(1) && a.accept(2);
+        var south=new Point(0,64,10);
+        assert direction(south,.5,64,.5,0).equals("↑");
+        assert direction(south,.5,64,.5,90).equals("←");
+        assert direction(south,.5,64,.5,-90).equals("→");
+        assert direction(south,.5,64,.5,540).equals("↓");
+        assert direction(south,.5,72,10.5,0).equals("Ниже");
+        assert distance(new Point(3,UNKNOWN_Y,4),.5,-20,.5)==5;
+        var ping=new Mark(1,south,"A","");
+        var mob=new Mark(2,new Point(10,63,0),"B","new_mob");
+        var far=new Mark(-3,new Point(0,128,0),"C",CoopWire.SOS);
+        var near=new Mark(-4,new Point(3,64,4),"D",CoopWire.SOS);
+        var marks=List.of(far,near,ping,mob);
+        assert focus(marks,false,false,.5,64,.5)==near;
+        assert focus(marks,false,false,.5,128,.5)==far;
+        assert focus(marks,true,false,.5,64,.5)==near;
+        assert focus(marks,true,true,.5,64,.5)==null;
+        assert focus(List.of(ping,mob),false,false,0,64,0)==mob;
+        assert focus(List.of(ping,mob),true,false,0,64,0)==null;
+        assert focus(List.of(),false,false,0,64,0)==null;
+        System.out.println("OK: vanilla controls, tap deduplication, yaw, unknown altitude, mixed client SOS priority");
     }
 
     static void challenge() {
