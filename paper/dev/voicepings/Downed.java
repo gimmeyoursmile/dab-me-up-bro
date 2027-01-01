@@ -81,8 +81,8 @@ final class Downed implements Listener {
         interrupt(p);
         if (event.getFinalDamage() < p.getHealth() || !alive(p)) return;
         var inv = p.getInventory();
-        if (inv.getItemInMainHand().hasData(DataComponentTypes.DEATH_PROTECTION)
-                || inv.getItemInOffHand().hasData(DataComponentTypes.DEATH_PROTECTION)) return;
+        if ((!inv.getItemInMainHand().isEmpty() && inv.getItemInMainHand().hasData(DataComponentTypes.DEATH_PROTECTION))
+                || (!inv.getItemInOffHand().isEmpty() && inv.getItemInOffHand().hasData(DataComponentTypes.DEATH_PROTECTION))) return;
         UUID group = groups.group(p);
         if (group == null) return;
         var here = p.getLocation();
@@ -93,10 +93,10 @@ final class Downed implements Listener {
             Fall state = new Fall(p, group);
             fallen.put(p.getUniqueId(), state);
             p.closeInventory();
-            p.leaveVehicle();
-            p.clearActiveItem();
-            p.setGliding(false);
-            p.setFlying(false);
+            if (p.isInsideVehicle()) p.leaveVehicle();
+            if (p.hasActiveItem()) p.clearActiveItem();
+            if (p.isGliding()) p.setGliding(false);
+            if (p.isFlying()) p.setFlying(false);
             p.setSprinting(false);
             p.setAbsorptionAmount(0);
             p.setHealth(Math.min(1, p.getAttribute(Attribute.MAX_HEALTH).getValue()));
@@ -134,7 +134,9 @@ final class Downed implements Listener {
         f.clock.progress = 0;
         f.helper = null;
         fx.glow.show(f.p, helper, false);
-        fx.scene(STOP, helper, f.p, 0);
+        var stop = new CoopWire(STOP,helper.getEntityId(),f.p.getEntityId(),0,0);
+        fx.send(helper,stop);
+        fx.send(f.p,stop);
         fx.hide(helper);
     }
 
@@ -158,6 +160,8 @@ final class Downed implements Listener {
                 default -> {}
             }
             if (p.hasActiveItem()) p.clearActiveItem();
+            if (p.getHealth() > 1) p.setHealth(1);
+            if (p.getAbsorptionAmount() > 0) p.setAbsorptionAmount(0);
             if (p.getPose() != Pose.SWIMMING || !p.hasFixedPose()) p.setPose(Pose.SWIMMING, true);
             if (tick % 3 == 0) f.beacon.update(f.group, groups);
             if (tick % 4 != 0 && c.left != 999 && c.progress != 1) continue;
@@ -209,6 +213,7 @@ final class Downed implements Listener {
     }
 
     @EventHandler public void attack(PrePlayerAttackEntityEvent e) { if (down(e.getPlayer())) e.setCancelled(true); }
+    @EventHandler public void held(PlayerItemHeldEvent e) { interrupt(e.getPlayer()); }
     @EventHandler public void damageBy(EntityDamageByEntityEvent e) { if (e.getDamager() instanceof Player p && down(p)) e.setCancelled(true); }
     @EventHandler public void heal(EntityRegainHealthEvent e) { if (e.getEntity() instanceof Player p && down(p)) e.setCancelled(true); }
     @EventHandler public void place(BlockPlaceEvent e) { if (down(e.getPlayer())) e.setCancelled(true); }

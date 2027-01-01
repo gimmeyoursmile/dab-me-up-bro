@@ -72,7 +72,7 @@ final class Gestures implements Listener {
             return;
         }
         if (e.getHand() != EquipmentSlot.HAND || !e.getAction().isRightClick()) return;
-        if (e.getClickedBlock() != null && e.getClickedBlock().getType().isInteractable()) return;
+        if (e.getClickedBlock() != null && e.getClickedBlock().getType().asBlockType().isInteractable()) return;
         if (use(p, null, false)) e.setCancelled(true);
     }
 
@@ -108,9 +108,12 @@ final class Gestures implements Listener {
         double h = high.getY() - low.getY();
         if (h < 1.5 || h > 3.5) return CoopRules.action(h, false);
         Vector delta = low.getLocation().subtract(high.getLocation()).toVector().setY(0);
-        if (delta.lengthSquared() < .15 || !high.isOnGround() || !low.isOnGround()) return CoopRules.Action.NONE;
+        if (delta.lengthSquared() < .15 || !supported(high) || !supported(low)) return CoopRules.Action.NONE;
         Location edge = high.getLocation().add(delta.normalize().multiply(.85)).subtract(0,.15,0);
         return CoopRules.action(h, edge.getBlock().isPassable() && edge.subtract(0,1,0).getBlock().isPassable());
+    }
+    private static boolean supported(Player p) {
+        return p.collidesAt(p.getLocation().subtract(0,.08,0));
     }
     private void clap(Player a, Player b) {
         a.lookAt(b, LookAnchor.EYES, LookAnchor.EYES);
@@ -195,7 +198,7 @@ final class Gestures implements Listener {
         downed.tick(now);
         safeFall.entrySet().removeIf(e -> {
             Player p = Bukkit.getPlayer(e.getKey());
-            return e.getValue() <= now || p == null || (e.getValue()-now < 31 && p.isOnGround());
+            return e.getValue() <= now || p == null || (e.getValue()-now < 31 && supported(p));
         });
         cooldown.values().removeIf(until -> now >= until);
         for (Pair o : List.copyOf(offers)) {

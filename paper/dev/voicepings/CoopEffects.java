@@ -16,17 +16,27 @@ final class CoopEffects {
     }
     static boolean supports(Player p) { return p.getListeningPluginChannels().contains(CoopWire.CHANNEL); }
     void send(Player p, CoopWire e) {
-        if (p.isOnline() && supports(p)) p.sendPluginMessage(plugin, CoopWire.CHANNEL, e.encode());
+        if (plugin.isEnabled() && p.isOnline() && supports(p)) p.sendPluginMessage(plugin, CoopWire.CHANNEL, e.encode());
     }
     void scene(CoopWire.Kind kind, Player a, Player b, int duration) {
         var packet = new CoopWire(kind, a.getEntityId(), b.getEntityId(), duration, 0);
+        if (kind == REVIVE || kind == SAVED) {
+            for (Player p : List.of(a,b)) {
+                send(p,packet);
+                if (kind == SAVED && !supports(p)) {
+                    p.playSound(p.getLocation(),Sound.ENTITY_PLAYER_LEVELUP,.65f,1.4f);
+                    p.spawnParticle(Particle.HEART,b.getLocation().add(0,1,0),6,.3,.2,.3,0);
+                }
+            }
+            return;
+        }
         var center = a.getLocation();
         for (var viewer : a.getWorld().getNearbyPlayers(center, 32)) {
             if (viewer.getLocation().distanceSquared(center) > 1024 || !viewer.canSee(a) || !viewer.canSee(b)) continue;
             if (supports(viewer)) send(viewer, packet);
-            else if (kind == DAB_CLAP || kind == SAVED || kind == PULL) {
+            else if (kind == DAB_CLAP || kind == PULL) {
                 viewer.playSound(center, kind == DAB_CLAP ? Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK : Sound.BLOCK_NOTE_BLOCK_PLING, .75f, 1.3f);
-                viewer.spawnParticle(kind == SAVED ? Particle.HEART : Particle.CRIT, center.clone().add(0,1.3,0), 9,.25,.15,.25,.06);
+                viewer.spawnParticle(Particle.CRIT, center.clone().add(0,1.3,0), 9,.25,.15,.25,.06);
             }
         }
     }
@@ -57,7 +67,7 @@ final class CoopEffects {
                     d.setTeleportDuration(3);
                     d.text(Component.text("SOS • Нужна помощь\n" + victim.getName(), NamedTextColor.RED));
                 });
-            } else if (sign.getLocation().distanceSquared(loc) > .0025) sign.teleport(loc);
+            } else if (sign.getWorld() != loc.getWorld() || sign.getLocation().distanceSquared(loc) > .0025) sign.teleport(loc);
             boolean grouped = originalGroup.equals(groups.group(victim));
             for (var p : Bukkit.getOnlinePlayers()) {
                 boolean allowed = grouped && p != victim && !p.isDead() && p.getWorld() == loc.getWorld()

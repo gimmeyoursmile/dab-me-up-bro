@@ -192,7 +192,7 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
     }
     @Override public void onDisable() {
         if (gestures != null) for (Player p : getServer().getOnlinePlayers()) forget(p);
-        if (board != null && getServer().getMessenger().isOutgoingChannelRegistered(this, SYNC)) {
+        if (isEnabled() && board != null && getServer().getMessenger().isOutgoingChannelRegistered(this, SYNC)) {
             for (Player p : getServer().getOnlinePlayers()) if (modded(p)) p.sendPluginMessage(this, SYNC, encode(Frame.OFF));
         }
     }
