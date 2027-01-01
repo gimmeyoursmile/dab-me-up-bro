@@ -4,7 +4,8 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
-from zipfile import ZipFile, is_zipfile
+from zipfile import ZipFile, is_zipfile, ZIP_DEFLATED
+import json
 
 os.chdir(Path(__file__).resolve().parent)
 prism = Path(os.getenv('PRISM', Path.home()/'.local/share/PrismLauncher'))
@@ -12,6 +13,9 @@ mods = Path(os.getenv('MODS', prism/'instances/SLand/minecraft/mods'))
 jdk = Path(os.getenv('JAVA_HOME', prism/'java/java-runtime-epsilon'))/'bin'
 dist = Path('dist')
 dist.mkdir(exist_ok=True)
+release = json.loads(Path('fabric/resources/fabric.mod.json').read_text(encoding='utf-8'))['version']
+if f'version: {release}' not in Path('paper/resources/plugin.yml').read_text(encoding='utf-8').splitlines():
+    raise ValueError('Paper and Fabric versions differ')
 deps = Path('.deps')
 deps.mkdir(exist_ok=True)
 
@@ -64,9 +68,22 @@ with TemporaryDirectory() as tmp:
     for side, cp in [('paper', server), ('fabric', client)]:
         out = root/side
         compile_to(out, [*Path('common').rglob('*.java'), *Path(side).rglob('*.java')], cp)
-        jar = dist/f'VoicePings-{side}-26.3-3.0.0.jar'
+        jar = dist/f'VoicePings-{side}-26.3-{release}.jar'
         run([jdk/'jar', '--create', '--file', jar, '-C', out, '.', '-C', Path(side)/'resources', '.'], check=True)
         print(jar, flush=True)
     tests = root/'tests'
     compile_to(tests, Path('tests').rglob('*.java'), [root/'paper'])
     run([jdk/'java', '-ea', '-cp', os.pathsep.join(map(str, [root/'paper', tests])), 'dev.voicepings.Checks'], check=True)
+
+bundle = dist/f'VoicePings-26.3-{release}.zip'
+with ZipFile(bundle,'w',ZIP_DEFLATED) as archive:
+    for side in ('paper','fabric'):
+        jar = dist/f'VoicePings-{side}-26.3-{release}.jar'
+        archive.write(jar,jar.name)
+    for directory in ('paper','fabric','common','tests','smoke'):
+        for file in sorted(Path(directory).rglob('*')):
+            if file.is_file() and file.suffix in ('.py','.java','.json','.yml'):
+                archive.write(file)
+    for file in ('README.md','build.py','.gitignore'):
+        archive.write(file)
+print(bundle)

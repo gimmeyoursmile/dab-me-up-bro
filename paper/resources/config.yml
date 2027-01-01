@@ -6,6 +6,15 @@ max-per-player: 3
 # Координаты для участников без VoicePings или в другом мире.
 actionbar-fallback: true
 enabled: true
+compatibility:
+  # Кнопка смены рук (обычно F) во время испытания без клиентского HUD.
+  swap-qte: true
+  # Разрешить игрокам включать /hand quick до выхода с сервера.
+  quick-key: true
+  # Указатель меток и SOS без Xaero. Учитывает features.hud.
+  compass: true
+  # Приватная табличка SOS без TextDisplay для клиентов без coop_v1.
+  legacy-sos: true
 features:
   pings: true
   map: true

@@ -7,6 +7,7 @@ final class Features {
     final boolean pings, map, dab, pull, rightClick, downed, sos, glow, particles, sounds, animations,
             hud, dabQte, pullQte, weight, chains, damage, regen, streak, jokes, enabled;
     final int flags, maxLinks;
+    final boolean swapQte, quickKey, compass, legacySos;
     Features(FileConfiguration c) {
         enabled=c.getBoolean("enabled",true);
         pings=c.getBoolean("features.pings",true);
@@ -21,6 +22,10 @@ final class Features {
         sounds=c.getBoolean("features.sounds",true);
         animations=c.getBoolean("features.animations",true);
         hud=c.getBoolean("features.hud",true);
+        swapQte=c.getBoolean("compatibility.swap-qte",true);
+        quickKey=c.getBoolean("compatibility.quick-key",true);
+        compass=hud && c.getBoolean("compatibility.compass",true);
+        legacySos=c.getBoolean("compatibility.legacy-sos",true);
         dabQte=c.getBoolean("dab.qte",true);
         pullQte=c.getBoolean("pull.qte",true);
         weight=c.getBoolean("pull.weight",true);

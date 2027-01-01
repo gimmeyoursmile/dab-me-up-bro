@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "voicepings",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "name": "VoicePings",
   "description": "Temporary Xaero waypoints for your Simple Voice Chat group",
   "environment": "client",
