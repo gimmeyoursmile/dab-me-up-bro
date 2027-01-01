@@ -32,6 +32,7 @@ final class Trials {
         int mode, deadline, goal, taps, inviteEnd;
         Player invite;
         UUID group;
+        boolean chain;
         Session(Player p,int mode,int end) { anchor=p; this.mode=mode; deadline=end; }
         Player last() { return links.getLast(); }
     }
@@ -74,7 +75,8 @@ final class Trials {
         if (!clear(p,p.getLocation(),slot)) return false;
         s.slots.add(slot);
         s.links.add(p); add(s,p);
-        fx.scene(CoopWire.Kind.REACH_DOWN,s.anchor,p,160);
+        if (s.links.size()>1) s.chain=true;
+        scene(s,CoopWire.Kind.REACH_DOWN,p,160);
         p.setFallDistance(0);
         return true;
     }
@@ -95,6 +97,13 @@ final class Trials {
         display(s); return true;
     }
     private boolean sameGroup(Session s, Player p) { return s.group!=null && s.group.equals(groups.group(p)); }
+    private void scene(Session s, CoopWire.Kind kind, Player partner, int ticks) {
+        if (!s.chain) { fx.scene(kind,s.anchor,partner,ticks); return; }
+        var packet=new CoopWire(kind,s.anchor.getEntityId(),partner.getEntityId(),ticks,0);
+        for (Player viewer:s.anchor.getWorld().getNearbyPlayers(s.anchor.getLocation(),32)) {
+            if (viewer.canSee(s.anchor) && viewer.canSee(partner) && sameGroup(s,viewer)) fx.send(viewer,packet);
+        }
+    }
     private int effort(Player p) {
         if (!config.weight) return 5;
         var items=p.getInventory().getStorageContents();
@@ -126,7 +135,7 @@ final class Trials {
     }
     private void reel(Session s) {
         s.mode=REEL; s.deadline=now+32;
-        fx.scene(CoopWire.Kind.PULL,s.anchor,s.links.getFirst(),24);
+        scene(s,CoopWire.Kind.PULL,s.links.getFirst(),24);
     }
     private boolean clear(Player p,Location from,Location to) {
         var offset=to.toVector().subtract(from.toVector());
@@ -175,11 +184,11 @@ final class Trials {
     private boolean valid(Session s) {
         if (!Gestures.available(s.anchor) || s.anchor.isInsideVehicle() || s.anchor.isFlying()) return false;
         if (s.mode!=DAB && !Gestures.supported(s.anchor)) return false;
-        if (s.links.size()>1 && !s.group.equals(groups.group(s.anchor))) return false;
+        if (s.chain && !sameGroup(s,s.anchor)) return false;
         Player last=s.anchor;
         for (Player p:s.links) {
             if (!Gestures.available(p) || p.isInsideVehicle() || p.isFlying() || p.getWorld()!=last.getWorld()
-                    || p.getLocation().distanceSquared(last.getLocation())>25 || (s.links.size()>1 && !s.group.equals(groups.group(p)))) return false;
+                    || p.getLocation().distanceSquared(last.getLocation())>25 || (s.chain && !sameGroup(s,p))) return false;
             last=p;
         }
         return s.mode!=DAB || Gestures.near(s.anchor,s.last()) && s.anchor.hasLineOfSight(s.last());
@@ -262,7 +271,7 @@ final class Trials {
         fx.meter(p,CLEAR,0,0,1,0,"");
         if (s.mode!=DAB && p!=s.anchor) {
             gestures.insure(p);
-            fx.scene(CoopWire.Kind.STOP,s.anchor,p,0);
+            scene(s,CoopWire.Kind.STOP,p,0);
         }
     }
     private void close(Session s) {
