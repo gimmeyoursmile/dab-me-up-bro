@@ -85,6 +85,12 @@ final class Gestures implements Listener {
     void contextClick(Player p,boolean allowPing) {
         if (!available(p) || downed.down(p)) return;
         Player q=find(p,true);
+        if (q!=null && allowPing) {
+            var eye=p.getEyeLocation();
+            var hit=p.getWorld().rayTrace(eye,eye.getDirection(),5.3,FluidCollisionMode.NEVER,true,.1,
+                    e -> e==q || (e instanceof org.bukkit.entity.Mob m && !m.isInvisible() && p.canSee(m)));
+            if (hit!=null && hit.getHitEntity() instanceof org.bukkit.entity.Mob) { plugin.ping(p,null); return; }
+        }
         if (q==null) { if (allowPing && !trials.busy(p)) plugin.ping(p,null); return; }
         if (!use(p,q,true,true)) p.sendActionBar(Component.text("Не получается. Для уступа присядь, для спасения освободи руку"));
     }

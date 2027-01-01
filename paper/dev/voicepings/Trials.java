@@ -227,7 +227,7 @@ final class Trials {
             } else streaks.remove(p.getUniqueId());
         }
         gestures.clap(a,b,outcome,Math.min(100,10+5*(s.rhythm.first+s.rhythm.second)));
-        if (outcome==Challenge.Outcome.OVERLOAD && config.damage && Boolean.TRUE.equals(a.getWorld().getGameRuleValue(GameRule.PVP))) {
+        if (outcome==Challenge.Outcome.OVERLOAD && config.damage && Boolean.TRUE.equals(a.getWorld().getGameRuleValue(GameRules.PVP))) {
             smack(a,b); smack(b,a);
         }
     }

@@ -93,7 +93,10 @@ public final class CoopClient {
         float wave = (float)Math.sin(t*Math.PI);
         boolean helper = id == m.event.actor();
         return switch (m.event.kind()) {
-            case DAB_CLAP -> new Pose(-1.65f*wave,-.48f*wave,.25f*wave,-.52f*wave,wave);
+            case DAB_CLAP -> {
+                float strength=.78f+m.event.progress()/140f;
+                yield new Pose(-1.65f*wave*strength,-.48f*wave,.25f*wave,-.52f*wave*strength,wave*strength);
+            }
             case REACH -> new Pose(-1.42f*fade,-.18f*fade,.06f*fade,0,fade);
             case REACH_DOWN -> new Pose(-.77f*fade,-.12f*fade,.1f*fade,0,.68f*fade);
             case PULL -> new Pose(helper ? -(.75f+1.6f*t)*fade : -2.75f*fade,0,.13f*fade,helper ? -.9f*wave : -2.75f*fade,wave);

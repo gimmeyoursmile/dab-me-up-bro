@@ -85,7 +85,7 @@ public final class PingClient implements ClientModInitializer {
         Point point = null;
         var screen = mc.gui.screen();
         if (screen instanceof MapCursor cursor) {
-            if (!frame.enabled() || !Controls.on("map") || !TrialHud.allowed(TrialWire.MAP)) return false;
+            if (level!=mc.level || !frame.enabled() || !Controls.on("map") || !TrialHud.allowed(TrialWire.MAP)) return false;
             if (!level.dimension().equals(cursor.voicepings$dimension())) {
                 mc.player.sendOverlayMessage(Component.literal("Открой карту текущего измерения"));
                 return true;
