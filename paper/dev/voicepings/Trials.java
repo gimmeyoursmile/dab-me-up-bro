@@ -25,7 +25,7 @@ final class Trials {
     private static final class Session {
         final Player anchor;
         final List<Player> links=new ArrayList<>();
-        final Map<Player,Integer> lastTap=new HashMap<>();
+        final Map<Player,Challenge.TapGate> tapsByPlayer=new HashMap<>();
         final Set<Player> jumping=new HashSet<>();
         final List<Location> slots=new ArrayList<>();
         final Challenge.Rhythm rhythm=new Challenge.Rhythm();
@@ -39,6 +39,11 @@ final class Trials {
         this.gestures=gestures; this.fx=fx; this.groups=groups; config=fx.features;
     }
     boolean busy(Player p) { return playing.containsKey(p); }
+    Compatibility.Swap swap(Player p, boolean quick) {
+        var s=playing.get(p);
+        return Compatibility.swap(s==null?IDLE:s.mode, s!=null && s.anchor==p, tail(p),
+                config.swapQte && !p.getListeningPluginChannels().contains(DISPLAY), quick);
+    }
     boolean locked(Player p) { var s=playing.get(p); return s!=null && s.mode!=DAB && s.anchor==p; }
     boolean tail(Player p) {
         var s=playing.get(p);
@@ -76,19 +81,20 @@ final class Trials {
     boolean link(Player p,Player q,boolean pReady,boolean qReady) {
         if (!config.chains) return false;
         Session s=playing.get(p);
-        if (tail(p) && qReady && p.getCurrentInput().isSneak() && s.group!=null && s.group.equals(groups.group(q))) {
+        if (tail(p) && qReady && Gestures.crouching(p) && sameGroup(s,p) && sameGroup(s,q) && sameGroup(s,s.anchor)) {
             s.invite=q; s.inviteEnd=now+80;
-            q.sendActionBar(Component.text(p.getName()+" зовёт в цепочку • ответь жестом"));
+            q.sendActionBar(Component.text(p.getName()+" зовёт в цепочку • ответь жестом или /hand"));
             return true;
         }
         s=playing.get(q);
-        if (!pReady || !tail(q) || s.invite!=p || now>=s.inviteEnd || !s.group.equals(groups.group(p))) return false;
+        if (!pReady || !tail(q) || s.invite!=p || now>=s.inviteEnd || !sameGroup(s,p) || !sameGroup(s,q) || !sameGroup(s,s.anchor)) return false;
         if (!attach(s,p)) return false;
         s.invite=null;
         s.deadline=now+120;
         if (s.links.size()==config.maxLinks) begin(s);
         display(s); return true;
     }
+    private boolean sameGroup(Session s, Player p) { return s.group!=null && s.group.equals(groups.group(p)); }
     private int effort(Player p) {
         if (!config.weight) return 5;
         var items=p.getInventory().getStorageContents();
@@ -111,8 +117,7 @@ final class Trials {
     }
     void tap(Player p) {
         Session s=playing.get(p);
-        if (s==null || now>=s.deadline || now-s.lastTap.getOrDefault(p,-100)<2) return;
-        s.lastTap.put(p,now);
+        if (s==null || now>=s.deadline || !s.tapsByPlayer.computeIfAbsent(p,k->new Challenge.TapGate()).accept(now)) return;
         if (s.mode==DAB) s.rhythm.tap(s.anchor==p);
         else if (p==s.anchor) {
             if (s.mode==ANCHOR) begin(s);
@@ -204,14 +209,14 @@ final class Trials {
         if (s.mode==DAB) {
             for (Player p:List.of(s.anchor,s.last())) {
                 int power=s.rhythm.peak>=RED ? Math.max(RED,s.rhythm.power) : s.rhythm.power;
-                String line="Дэб • Прыжок • "+power+"% [45–70] • "+((remaining+19)/20)+" с";
+                String line="Дэб • "+power+"% [45–70] • "+((remaining+19)/20)+" с";
                 fx.meter(p,DAB,remaining,power,100,streaks.getOrDefault(p.getUniqueId(),0),line);
             }
             return;
         }
         int count=s.links.size();
-        String label=s.mode==ANCHOR?"Прыжок: тянуть • ждём цепочку":s.mode==LIFT?"Прыжок! "+s.taps+"/"+s.goal:"Подъём!";
-        fx.meter(s.anchor,s.mode,remaining,s.taps,Math.max(1,s.goal),count,label+" • ×"+count);
+        String label=s.mode==ANCHOR?"Начать подъём":s.mode==LIFT?"Тяни! "+s.taps+"/"+s.goal:"Подъём!";
+        fx.meter(s.anchor,s.mode,remaining,s.taps,Math.max(1,s.goal),count,label+" • ×"+count+" • "+((remaining+19)/20)+" с");
         for (Player p:s.links) {
             boolean extend=tail(p);
             fx.meter(p,HANG,remaining,s.taps,Math.max(1,s.goal),extend?count:0,extend?"Присядь и дай руку следующему":"Держись! • /hand cancel");

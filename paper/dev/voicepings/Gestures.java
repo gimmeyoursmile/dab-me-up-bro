@@ -39,6 +39,11 @@ final class Gestures implements Listener {
         return p.isOnline() && !p.isDead() && p.getHealth() > 0 && p.getGameMode() != GameMode.SPECTATOR;
     }
     static boolean freeHand(Player p) { return p.getInventory().getItemInMainHand().isEmpty() && !p.hasActiveItem(); }
+    static boolean crouching(Player p) { return p.isSneaking() || p.getCurrentInput().isSneak(); }
+    boolean occupied(Player p) {
+        return downed.down(p) || downed.helping(p) || trials.busy(p)
+                || offers.stream().anyMatch(o -> o.has(p)) || active.stream().anyMatch(o -> o.has(p));
+    }
     static boolean near(Player a, Player b) {
         double dx = a.getX()-b.getX(), dz = a.getZ()-b.getZ();
         return a != b && a.getWorld() == b.getWorld() && a.canSee(b) && b.canSee(a)
@@ -122,12 +127,12 @@ final class Gestures implements Listener {
         var action = context(p,q);
         if (action == CoopRules.Action.NONE || offers.stream().anyMatch(o -> o.has(p) || o.has(q))) return false;
         boolean lift = action == CoopRules.Action.PULL;
-        if (lift ? !fx.features.pull || !(p.isSneaking() || p.getCurrentInput().isSneak()) : !fx.features.dab) return false;
+        if (lift ? !fx.features.pull || !crouching(p) : !fx.features.dab) return false;
         offers.add(new Pair(p,q,action,now+140,null));
         fx.glow.show(q,p,true);
         fx.scene(lift ? REACH_DOWN : REACH,p,q,140);
         p.sendActionBar(Component.text("Рука протянута • 7 с"));
-        q.sendActionBar(Component.text(p.getName() + (lift ? " тянет руку с уступа" : " • Дай пять!") + " • Ответь жестом"));
+        q.sendActionBar(Component.text(p.getName() + (lift ? " тянет руку с уступа" : " • Дай пять!") + " • Ответь жестом или /hand"));
         return true;
     }
     private CoopRules.Action context(Player high, Player low) {

@@ -5,6 +5,17 @@ import static dev.voicepings.TrialWire.*;
 /** Pure tick-based rules shared by vanilla and modded input paths. */
 final class Challenge {
     enum Outcome { PLAIN, PERFECT, OVERLOAD }
+    /** All sources (swap, jump, command and mod) share this per-participant gate. */
+    static final class TapGate {
+        private int last;
+        private boolean started;
+        boolean accept(int tick) {
+            if (started && tick-last<2) return false;
+            started=true;
+            last=tick;
+            return true;
+        }
+    }
     static final class Rhythm {
         int power, peak, greenTicks, first, second;
         void tap(boolean leader) {
