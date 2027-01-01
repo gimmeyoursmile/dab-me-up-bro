@@ -44,6 +44,7 @@ for a in ('adventure-api','adventure-key'):
     server.append(dependency(a, f'https://repo.maven.apache.org/maven2/net/kyori/{a}/5.2.0/{a}-5.2.0.jar'))
 
 libs = prism/'libraries'
+server.append(match(libs,'com/google/guava/guava/*/*.jar'))
 client = [match(libs, p) for p in ('com/mojang/minecraft/26.3/*-client.jar',
           'net/fabricmc/fabric-loader/*/*.jar', 'net/fabricmc/sponge-mixin/*/*.jar',
           'io/netty/netty-buffer/*/*.jar', 'io/netty/netty-common/*/*.jar',

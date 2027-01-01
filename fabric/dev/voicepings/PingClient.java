@@ -30,11 +30,18 @@ public final class PingClient implements ClientModInitializer {
     }
     private static final Packet.Type<Packet> CLICK = new Packet.Type<>(Identifier.parse(REQUEST));
     private static final Packet.Type<Packet> UPDATE = new Packet.Type<>(Identifier.parse(SYNC));
+    private static final Packet.Type<Packet> COOP = new Packet.Type<>(Identifier.parse(CoopWire.CHANNEL));
     private static ClientLevel level;
     private static Frame frame = Frame.OFF;
     private static long received;
 
     @Override public void onInitializeClient() {
+        CoopClient.init();
+        PayloadTypeRegistry.clientboundPlay().register(COOP, Packet.codec(COOP));
+        ClientPlayNetworking.registerGlobalReceiver(COOP, (packet, context) -> {
+            var event = CoopWire.read(packet.data);
+            if (event != null) CoopClient.receive(context.client(), event);
+        });
         PayloadTypeRegistry.serverboundPlay().register(CLICK, Packet.codec(CLICK));
         PayloadTypeRegistry.clientboundPlay().register(UPDATE, Packet.codec(UPDATE));
         ClientPlayNetworking.registerGlobalReceiver(UPDATE, (packet, context) -> {
@@ -44,8 +51,9 @@ public final class PingClient implements ClientModInitializer {
                 received = System.nanoTime();
             } catch (IOException ignored) { reset(); }
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> reset());
+        ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> { reset(); CoopClient.clear(); });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            CoopClient.tick(mc);
             if (level != mc.level || !frame.enabled() || System.nanoTime() - received > 6_000_000_000L) {
                 if (level != null || frame.enabled()) reset();
             } else if (level != null) {

@@ -2,6 +2,6 @@
   "required": true,
   "package": "dev.voicepings.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["MouseMixin", "MapCursor"],
+  "client": ["MouseMixin", "MapCursor", "PlayerPoseMixin", "HandMixin"],
   "injectors": {"defaultRequire": 1}
 }
