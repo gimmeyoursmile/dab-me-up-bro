@@ -1,9 +1,12 @@
 name: VoicePings
 main: dev.voicepings.VoicePings
-version: 1.0.0
+version: 2.0.0
 api-version: '26.3'
 depend: [voicechat]
 commands:
+  hand:
+    description: Протянуть руку игроку в прицеле или принять помощь
+    usage: /hand
   vping:
     description: Отметить цель для группы Simple Voice Chat
     usage: /vping [clear]
