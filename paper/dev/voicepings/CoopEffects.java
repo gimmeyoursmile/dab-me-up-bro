@@ -31,13 +31,13 @@ final class CoopEffects {
         scene(kind,a,b,duration,0);
     }
     void scene(CoopWire.Kind kind, Player a, Player b, int duration, int power) {
-        var packet = new CoopWire(kind, a.getEntityId(), b.getEntityId(), duration, 0, power);
+        var packet = new CoopWire(kind, a.getEntityId(), b.getEntityId(), duration, power*70/100);
         if (kind == REVIVE || kind == SAVED) {
             for (Player p : List.of(a,b)) {
                 send(p,packet);
                 if (kind == SAVED && !supports(p)) {
-                    p.playSound(p.getLocation(),Sound.ENTITY_PLAYER_LEVELUP,.65f,1.4f);
-                    p.spawnParticle(Particle.HEART,b.getLocation().add(0,1,0),6,.3,.2,.3,0);
+                    if (features.sounds) p.playSound(p.getLocation(),Sound.ENTITY_PLAYER_LEVELUP,.65f,1.4f);
+                    if (features.particles) p.spawnParticle(Particle.HEART,b.getLocation().add(0,1,0),6,.3,.2,.3,0);
                 }
             }
             return;
@@ -47,13 +47,13 @@ final class CoopEffects {
             if (viewer.getLocation().distanceSquared(center) > 1024 || !viewer.canSee(a) || !viewer.canSee(b)) continue;
             if (supports(viewer)) send(viewer, packet);
             else if (kind == DAB_CLAP || kind == PULL) {
-                viewer.playSound(center, kind == DAB_CLAP ? Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK : Sound.BLOCK_NOTE_BLOCK_PLING, .75f, 1.3f);
-                viewer.spawnParticle(Particle.CRIT, center.clone().add(0,1.3,0), 9,.25,.15,.25,.06);
+                if (features.sounds) viewer.playSound(center, kind == DAB_CLAP ? Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK : Sound.BLOCK_NOTE_BLOCK_PLING, .5f+power*.008f, 1.3f);
+                if (features.particles) viewer.spawnParticle(Particle.CRIT, center.clone().add(0,1.3,0), 5+power/5,.25,.15,.25,.06);
             }
         }
     }
     void status(Player p, CoopWire.Kind kind, int left, int progress, String text) {
-        if (supports(p)) send(p, new CoopWire(kind, p.getEntityId(), 0, left, progress));
+        if (supports(p) && features.hud) send(p, new CoopWire(kind, p.getEntityId(), 0, left, progress));
         else p.sendActionBar(Component.text(text, kind == BLEED ? NamedTextColor.RED : NamedTextColor.AQUA));
     }
     void hide(Player p) {

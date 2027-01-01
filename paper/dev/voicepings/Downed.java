@@ -66,6 +66,7 @@ final class Downed implements Listener {
             event.setCancelled(true);
             return;
         }
+        if (!fx.features.downed) return;
         if (event.getFinalDamage() <= 0) return;
         Fall f = fallen.get(p.getUniqueId());
         if (f != null) {
@@ -104,11 +105,11 @@ final class Downed implements Listener {
             var speed = p.getAttribute(Attribute.MOVEMENT_SPEED);
             speed.removeModifier(slow);
             speed.addTransientModifier(new AttributeModifier(slow, -.82, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
-            for (Player viewer : Bukkit.getOnlinePlayers()) {
+            if (fx.features.sos) for (Player viewer : Bukkit.getOnlinePlayers()) {
                 if (viewer == p || !viewer.canSee(p) || !group.equals(groups.group(viewer))) continue;
                 viewer.sendActionBar(Component.text("SOS • " + p.getName() + " • " + p.getWorld().getName() + "  "
                         + here.getBlockX()+" "+here.getBlockY()+" "+here.getBlockZ(), NamedTextColor.RED));
-                viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, .6f);
+                if (fx.features.sounds) viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, .6f);
             }
             return;
         }
@@ -164,20 +165,20 @@ final class Downed implements Listener {
             if (p.getHealth() > 1) p.setHealth(1);
             if (p.getAbsorptionAmount() > 0) p.setAbsorptionAmount(0);
             if (p.getPose() != Pose.SWIMMING || !p.hasFixedPose()) p.setPose(Pose.SWIMMING, true);
-            if (tick % 3 == 0) f.beacon.update(f.group, groups);
+            if (fx.features.sos && tick % 3 == 0) f.beacon.update(f.group, groups);
             if (tick % 4 != 0 && c.left != 999 && c.progress != 1) continue;
             String progress = "Поднятие: " + c.progress*100/70 + "%";
             fx.status(p, BLEED, c.left, c.progress, "Нок • " + ((c.left+19)/20) + " с" + (f.helper == null ? "" : " • " + progress));
             if (f.helper != null) {
                 fx.status(f.helper, HELPING, c.left, c.progress, progress + " • " + p.getName());
                 fx.glow.show(p, f.helper, true);
-                f.helper.spawnParticle(Particle.HEART, p.getLocation().add(0, .8, 0), 1, .2, .05, .2, 0);
+                if (fx.features.particles) f.helper.spawnParticle(Particle.HEART, p.getLocation().add(0, .8, 0), 1, .2, .05, .2, 0);
             }
         }
     }
 
     List<Wire.Mark> withSOS(Player viewer, UUID group, List<Wire.Mark> regular) {
-        if (fallen.isEmpty() || group == null || !CoopEffects.supports(viewer)) return regular;
+        if (!fx.features.sos || fallen.isEmpty() || group == null || !CoopEffects.supports(viewer)) return regular;
         List<Wire.Mark> marks = new ArrayList<>();
         for (Fall f : fallen.values()) {
             if (!group.equals(f.group) || !group.equals(groups.group(f.p)) || viewer.getWorld() != f.p.getWorld()
