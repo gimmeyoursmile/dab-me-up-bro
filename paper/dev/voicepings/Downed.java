@@ -126,7 +126,8 @@ final class Downed implements Listener {
     private boolean valid(Player helper, Fall f) {
         return alive(helper) && helper != f.p && Gestures.freeHand(helper) && !helper.isInsideVehicle()
                 && f.group.equals(groups.group(helper)) && f.group.equals(groups.group(f.p))
-                && Gestures.near(helper, f.p) && Gestures.aiming(helper, f.p, .38);
+                && Gestures.near(helper, f.p) && helper.getLocation().distanceSquared(f.p.getLocation()) <= 3.5*3.5
+                && Gestures.aiming(helper, f.p, .38);
     }
     private void interrupt(Player helper) {
         Fall f = rescuers.remove(helper.getUniqueId());

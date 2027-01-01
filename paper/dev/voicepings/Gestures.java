@@ -36,8 +36,9 @@ final class Gestures implements Listener {
     }
     static boolean freeHand(Player p) { return p.getInventory().getItemInMainHand().isEmpty() && !p.hasActiveItem(); }
     static boolean near(Player a, Player b) {
+        double dx = a.getX()-b.getX(), dz = a.getZ()-b.getZ();
         return a != b && a.getWorld() == b.getWorld() && a.canSee(b) && b.canSee(a)
-                && a.getLocation().distanceSquared(b.getLocation()) <= 3.5*3.5;
+                && CoopRules.near(a.getY()-b.getY(), dx*dx+dz*dz);
     }
     static boolean aiming(Player a, Player b, double tolerance) {
         Location eye = a.getEyeLocation();
@@ -72,12 +73,12 @@ final class Gestures implements Listener {
             return;
         }
         if (e.getHand() != EquipmentSlot.HAND || !e.getAction().isRightClick()) return;
-        if (e.getClickedBlock() != null && e.getClickedBlock().getType().asBlockType().isInteractable()) return;
+        if (e.getClickedBlock() != null && e.getClickedBlock().getState(false) instanceof org.bukkit.inventory.InventoryHolder) return;
         if (use(p, null, false)) e.setCancelled(true);
     }
 
     boolean use(Player p, Player direct, boolean command) {
-        if (!ready(p) || !freeHand(p) || now < cooldown.getOrDefault(p.getUniqueId(), 0)) return false;
+        if (!ready(p) || !freeHand(p)) return false;
         Player q = direct == null ? find(p, command) : direct;
         if (q == null || !available(q) || !near(p,q) || !aiming(p,q,.28)) return false;
         if (downed.down(q)) {
@@ -85,7 +86,7 @@ final class Gestures implements Listener {
             withdraw(p);
             return downed.start(p,q);
         }
-        if (!ready(q)) return false;
+        if (!ready(q) || cooldown.containsKey(p.getUniqueId()) || cooldown.containsKey(q.getUniqueId())) return false;
         Pair response = offers.stream().filter(o -> o.a == q && o.b == p).findFirst().orElse(null);
         if (response != null) {
             if (!freeHand(q) || context(q,p) != response.action) { withdraw(p); return false; }

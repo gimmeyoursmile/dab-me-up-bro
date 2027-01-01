@@ -56,6 +56,8 @@ class Checks {
         assert CoopRules.action(3.51,true) == CoopRules.Action.NONE;
         assert CoopRules.action(2,false) == CoopRules.Action.NONE;
         assert CoopRules.action(-2,true) == CoopRules.Action.NONE;
+        assert CoopRules.near(3.5, 1.5*1.5) && CoopRules.near(-3.5, 1.5*1.5);
+        assert !CoopRules.near(3.6, 1) && !CoopRules.near(0, 3.51*3.51);
         var clock = new CoopRules.Clock();
         for (int i=0;i<19;i++) clock.tick(false);
         assert clock.grace == 1;

@@ -4,6 +4,13 @@ import java.util.UUID;
 
 final class CoopRules {
     enum Action { CLAP, PULL, NONE }
+    static boolean near(double height, double horizontalSquared) {
+        // Measure the reach to the body for a ledge: a 3.5 m step still needs lateral clearance.
+        double vertical = Math.abs(height);
+        if (vertical > 3.5) return false;
+        if (vertical >= 1.5) vertical -= 1.5;
+        return horizontalSquared + vertical*vertical <= 3.5*3.5;
+    }
     static Action action(double height, boolean edge) {
         if (Math.abs(height) < 1.5) return Action.CLAP;
         return height >= 1.5 && height <= 3.5 && edge ? Action.PULL : Action.NONE;
