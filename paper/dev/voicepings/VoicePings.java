@@ -22,6 +22,8 @@ import static dev.voicepings.Wire.*;
 public final class VoicePings extends JavaPlugin implements Listener, PluginMessageListener {
     private final VoiceGroups groups = new VoiceGroups();
     private Gestures gestures;
+    Features features;
+    private final Map<UUID,Integer> inputTick = new HashMap<>();
     private final Map<UUID, Long> lastPing = new HashMap<>();
     private final Map<UUID, Frame> sent = new HashMap<>();
     private Board board;
@@ -31,6 +33,10 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
 
     @Override public void onEnable() {
         saveDefaultConfig();
+        getConfig().options().copyDefaults(true);
+        saveConfig();
+        features = new Features(getConfig());
+        if (!features.enabled) { getServer().getPluginManager().disablePlugin(this); return; }
         lifetime = Math.clamp(getConfig().getInt("lifetime-seconds", 15), 1, 300) * 1_000_000_000L;
         cooldown = Math.clamp(getConfig().getInt("cooldown-ms", 600), 150, 10000) * 1_000_000L;
         range = Math.clamp(getConfig().getInt("aim-distance", 96), 8, 256);
@@ -45,6 +51,8 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
         getServer().getPluginManager().registerEvents(this, this);
         var channels = getServer().getMessenger();
         channels.registerIncomingPluginChannel(this, REQUEST, this);
+        channels.registerIncomingPluginChannel(this, TrialWire.INPUT, this);
+        channels.registerOutgoingPluginChannel(this, TrialWire.DISPLAY);
         channels.registerOutgoingPluginChannel(this, SYNC);
         channels.registerOutgoingPluginChannel(this, CoopWire.CHANNEL);
         getServer().getScheduler().runTaskTimer(this, gestures::tick, 1L, 1L);
@@ -66,9 +74,11 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
         boolean heartbeat = ++cycles % 13 == 0;
         for (Player p : online) {
             UUID id = p.getUniqueId();
+            if (p.getListeningPluginChannels().contains(TrialWire.DISPLAY) && (heartbeat || !sent.containsKey(id)))
+                gestures.hello(p);
             if (!modded(p)) { sent.remove(id); continue; }
             Room room = members.get(id);
-            Frame next = room == null ? Frame.OFF : new Frame(true, gestures.downed.withSOS(p,room.group(),marks.getOrDefault(room, List.of())));
+            Frame next = room == null || (!features.pings && !features.sos) ? Frame.OFF : new Frame(true, gestures.downed.withSOS(p,room.group(),marks.getOrDefault(room, List.of())));
             if (!next.equals(sent.get(id)) || (heartbeat && next.enabled())) {
                 p.sendPluginMessage(this, SYNC, encode(next));
                 sent.put(id, next);
@@ -91,6 +101,17 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
     private static Point point(Location l) { return new Point(l.getBlockX(), l.getBlockY(), l.getBlockZ()); }
 
     @Override public void onPluginMessageReceived(String channel, Player player, byte[] data) {
+        if (TrialWire.INPUT.equals(channel)) {
+            if (data.length!=1 || !player.getListeningPluginChannels().contains(TrialWire.DISPLAY)) return;
+            int tick=Bukkit.getCurrentTick();
+            if (Objects.equals(inputTick.put(player.getUniqueId(),tick),tick)) return;
+            switch (data[0]) {
+                case TrialWire.USE -> gestures.contextClick(player);
+                case TrialWire.TAP -> gestures.trials.tap(player);
+                case TrialWire.CANCEL -> gestures.cancel(player);
+            }
+            return;
+        }
         if (!REQUEST.equals(channel) || !modded(player)) return;
         Point map;
         try { map = readRequest(data); } catch (IllegalArgumentException ignored) { return; }
@@ -100,6 +121,9 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (!(sender instanceof Player player)) return false;
         if (cmd.getName().equalsIgnoreCase("hand")) {
+            if (args.length==1 && args[0].equalsIgnoreCase("cancel")) { gestures.cancel(player); return true; }
+            if (args.length==1 && args[0].equalsIgnoreCase("tap")) { gestures.trials.tap(player); return true; }
+            if (args.length==1 && args[0].equalsIgnoreCase("streak")) { gestures.trials.showStreak(player); return true; }
             if (!gestures.use(player, null, true)) player.sendActionBar(Component.text("Нужна пустая рука и игрок в прицеле до 3,5 м"));
             return true;
         }
@@ -111,7 +135,8 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
         return true;
     }
 
-    private void ping(Player player, Point map) {
+    void ping(Player player, Point map) {
+        if (!features.pings || (map!=null && !features.map)) return;
         if (gestures.downed.down(player) || player.isDead()) return;
         long now = System.nanoTime();
         UUID owner = player.getUniqueId();
@@ -183,6 +208,8 @@ public final class VoicePings extends JavaPlugin implements Listener, PluginMess
     @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
     public void death(PlayerDeathEvent event) { forget(event.getEntity()); }
     private void forget(Player p) {
+        inputTick.remove(p.getUniqueId());
+        gestures.trials.clearPlayer(p);
         gestures.forget(p);
         gestures.downed.forget(p);
         UUID id = p.getUniqueId();

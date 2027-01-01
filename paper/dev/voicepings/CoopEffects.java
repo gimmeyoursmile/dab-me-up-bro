@@ -10,16 +10,28 @@ import static dev.voicepings.CoopWire.Kind.*;
 final class CoopEffects {
     private final VoicePings plugin;
     final PrivateGlow glow;
+    final Features features;
     CoopEffects(VoicePings plugin) {
         this.plugin = plugin;
-        glow = new PrivateGlow(plugin.getLogger());
+        features=plugin.features;
+        glow = new PrivateGlow(plugin.getLogger(),features.glow);
     }
     static boolean supports(Player p) { return p.getListeningPluginChannels().contains(CoopWire.CHANNEL); }
+    void meter(Player p, int mode, int ticks, int value, int goal, int extra, String text) {
+        if (!plugin.isEnabled() || !p.isOnline()) return;
+        if (p.getListeningPluginChannels().contains(TrialWire.DISPLAY)) {
+            var status=new TrialWire(mode,ticks,value,goal,extra,features.flags);
+            p.sendPluginMessage(plugin,TrialWire.DISPLAY,status.encode());
+        } else if (text!=null) p.sendActionBar(Component.text(text,NamedTextColor.AQUA));
+    }
     void send(Player p, CoopWire e) {
         if (plugin.isEnabled() && p.isOnline() && supports(p)) p.sendPluginMessage(plugin, CoopWire.CHANNEL, e.encode());
     }
     void scene(CoopWire.Kind kind, Player a, Player b, int duration) {
-        var packet = new CoopWire(kind, a.getEntityId(), b.getEntityId(), duration, 0);
+        scene(kind,a,b,duration,0);
+    }
+    void scene(CoopWire.Kind kind, Player a, Player b, int duration, int power) {
+        var packet = new CoopWire(kind, a.getEntityId(), b.getEntityId(), duration, 0, power);
         if (kind == REVIVE || kind == SAVED) {
             for (Player p : List.of(a,b)) {
                 send(p,packet);

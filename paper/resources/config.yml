@@ -5,3 +5,28 @@ cooldown-ms: 600
 max-per-player: 3
 # Координаты для участников без VoicePings или в другом мире.
 actionbar-fallback: true
+enabled: true
+features:
+  pings: true
+  map: true
+  right-click: true
+  dab: true
+  pull: true
+  downed: true
+  sos: true
+  glow: true
+  particles: true
+  sounds: true
+  animations: true
+  hud: true
+dab:
+  qte: true
+  damage: true
+  death-messages: true
+  regeneration: true
+  streak: true
+pull:
+  qte: true
+  weight: true
+  chains: true
+  max-hanging: 3
