@@ -5,12 +5,15 @@ import java.util.Arrays;
 class Smoke {
     public static void main(String[] args) throws Exception {
         ClassLoader cl = new Knot(EnvType.CLIENT).init(new String[] {"--gameDir", "."});
-        for (String name : new String[]{"net.minecraft.client.MouseHandler", "net.minecraft.client.KeyboardHandler", "net.minecraft.client.model.player.PlayerModel",
+        for (String name : new String[]{"net.minecraft.client.MouseHandler", "net.minecraft.client.KeyboardHandler", "net.minecraft.client.player.KeyboardInput",
+                "net.minecraft.client.model.HumanoidModel",
                 "net.minecraft.client.renderer.entity.player.AvatarRenderer", "net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer"}) {
             var target = cl.loadClass(name);
             if (Arrays.stream(target.getDeclaredMethods()).noneMatch(m -> m.getName().contains("dabmeupbro")))
                 throw new AssertionError(name);
         }
+        if (!cl.loadClass("net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState").isAssignableFrom(
+                cl.loadClass("net.minecraft.client.renderer.entity.state.AvatarRenderState"))) throw new AssertionError("Chain pose storage");
         if (!cl.loadClass("dev.dabmeupbro.mixin.MapCursor").isAssignableFrom(cl.loadClass("xaero.map.gui.GuiMap")))
             throw new AssertionError("Xaero cursor");
         System.out.println("OK: input, Xaero and animation mixins");

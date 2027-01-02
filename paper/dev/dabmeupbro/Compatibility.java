@@ -15,13 +15,12 @@ final class Compatibility {
         return channels.contains(old) ? old : null;
     }
 
-    enum Swap { NORMAL, TAP, USE, EXTEND }
+    enum Swap { NORMAL, TAP, USE }
 
-    static Swap swap(int mode, boolean anchor, boolean tail, boolean swapQte, boolean quick) {
-        if (mode == DAB || (anchor && (mode == ANCHOR || mode == LIFT)))
+    static Swap swap(int mode, boolean anchor, boolean swapQte, boolean quick) {
+        if (mode == DAB || mode == LIFT || (anchor && mode == ANCHOR))
             return swapQte ? Swap.TAP : Swap.NORMAL;
         if (quick && mode == IDLE) return Swap.USE;
-        if (quick && mode == ANCHOR && tail) return Swap.EXTEND;
         return Swap.NORMAL;
     }
 

@@ -34,13 +34,87 @@ final class CoopEffects {
                 else if (value>=TrialWire.GREEN) color=NamedTextColor.GREEN;
             }
             var line=Component.text(text,color);
-            if (mode==TrialWire.DAB || mode==TrialWire.LIFT || mode==TrialWire.ANCHOR)
-                line=line.append(Component.text(" • ")).append(tapKey());
+            if (mode==TrialWire.DAB) line=line.append(Component.text(" • ")).append(tapKey());
             p.sendActionBar(line);
         }
     }
     Component tapKey() {
         return features.swapQte ? Component.keybind("key.swapOffhand") : Component.text("/hand tap");
+    }
+
+    static boolean chainHud(Player p) { return p.getListeningPluginChannels().contains(ChainWire.CHANNEL); }
+    // A single snapshot replaces the entire line, including both hands of a middle player.
+    // Remember recipients to explicitly withdraw poses on group changes and detachments.
+    final class ChainView {
+        private final Set<Player> sent=new HashSet<>();
+        private final Map<Player,Player> glowing=new HashMap<>();
+        private final int root;
+        ChainView(Player anchor) { root=anchor.getEntityId(); }
+
+        void show(Chain<Player> line,float yaw,Predicate<Player> audience,Predicate<Player> eligible,
+                  Predicate<Player> strong) {
+            if (!plugin.isEnabled()) return;
+            var players=line.members();
+            var ids=players.stream().map(Player::getEntityId).toList();
+            var here=line.anchor().getLocation();
+            var tail=line.tail();
+            var visible=new HashSet<Player>();
+            var lit=new HashSet<Player>();
+            int common=features.flags & (TrialWire.ANIM|TrialWire.HUD);
+            boolean tired=!strong.test(line.anchor());
+            var recipients=new LinkedHashSet<>(players);
+            recipients.addAll(here.getWorld().getNearbyPlayers(here,32));
+            for (var v:recipients) {
+                if (!v.isOnline() || !audience.test(v)) continue;
+                int index=players.indexOf(v);
+                if (index<0) {
+                    if (v.getLocation().distanceSquared(here)>1024
+                            || players.stream().anyMatch(p->!v.canSee(p))) continue;
+                    if (features.glow && line.mode()==TrialWire.ANCHOR && Gestures.near(v,tail)
+                            && v.getLocation().distanceSquared(tail.getLocation())<=16 && eligible.test(v)) {
+                        lit.add(v);
+                        Player previous=glowing.put(v,tail);
+                        if (previous!=tail) {
+                            if (previous!=null) glow.show(v,previous,false);
+                            glow.show(v,tail,true);
+                        }
+                    }
+                    if (!features.animations || !chainHud(v)) continue;
+                }
+                int flags=common;
+                if (index>=0 && tired) flags|=ChainWire.ANCHOR_TIRED;
+                if (index>=0 && !strong.test(v)) flags|=ChainWire.TIRED;
+                var state=index<0 ? new ChainWire(line.mode(),yaw,line.lifted(),0,0,0,0,TrialWire.ANIM,ids)
+                        : new ChainWire(line.mode(),yaw,line.lifted(),line.percent(),line.cps(),line.goal(),line.own(v),flags,ids);
+                if (chainHud(v)) {
+                    v.sendPluginMessage(plugin,ChainWire.CHANNEL,state.encode());
+                    visible.add(v);
+                } else if (index>=0) {
+                    // Including 3.3 clients: a v3 ANCHOR/LIFT packet would draw a bogus countdown.
+                    var text=Component.text(state.status(index),NamedTextColor.AQUA);
+                    if (!tired && strong.test(v) && (line.mode()==TrialWire.LIFT || (line.mode()==TrialWire.ANCHOR && index==0 && line.count()>0)))
+                        text=text.append(Component.text(" • ")).append(tapKey()).append(Component.text(" — тяни!"));
+                    else if (line.mode()==TrialWire.ANCHOR) text=text.append(Component.text(" • /hand cancel"));
+                    v.sendActionBar(text);
+                }
+            }
+            withdraw(visible,lit);
+            sent.addAll(visible);
+        }
+        void clear() { withdraw(Set.of(),Set.of()); }
+        private void withdraw(Set<Player> visible,Set<Player> lit) {
+            glowing.entrySet().removeIf(e->{
+                if (lit.contains(e.getKey())) return false;
+                glow.show(e.getKey(),e.getValue(),false);
+                return true;
+            });
+            sent.removeIf(v->{
+                if (visible.contains(v)) return false;
+                if (plugin.isEnabled() && v.isOnline() && chainHud(v))
+                    v.sendPluginMessage(plugin,ChainWire.CHANNEL,ChainWire.clear(root).encode());
+                return true;
+            });
+        }
     }
 
     // A vanilla boss bar is private to its recipient and leaves the action bar for interactions.

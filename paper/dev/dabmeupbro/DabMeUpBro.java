@@ -71,6 +71,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
             channels.registerOutgoingPluginChannel(this,channel);
             channels.registerOutgoingPluginChannel(this,Compatibility.legacy(channel));
         }
+        channels.registerOutgoingPluginChannel(this,ChainWire.CHANNEL);
         getServer().getScheduler().runTaskTimer(this, gestures::tick, 1L, 1L);
         getServer().getScheduler().runTaskTimer(this, this::sync, 1L, 3L);
     }
@@ -182,6 +183,8 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
         p.sendMessage(Component.text("Пустая рука: /hand • Пинг: /vping • Отмена: /hand cancel"));
         p.sendMessage(Component.text("QTE: ").append(hud ? Component.text("кнопка Dab Me Up Bro") : fx.tapKey())
                 .append(Component.text(features.quickKey ? " • /hand quick: "+(quick.contains(p.getUniqueId())?"вкл":"выкл") : "")));
+        if (features.pull) p.sendMessage(Component.text("Цепочка: присядь на краю и /hand • Тянут все: ")
+                .append(CoopEffects.chainHud(p) ? Component.text("кнопка QTE") : fx.tapKey()));
     }
 
     @EventHandler(priority=EventPriority.HIGHEST, ignoreCancelled=true)

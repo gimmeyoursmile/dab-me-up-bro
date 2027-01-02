@@ -11,6 +11,8 @@ class Checks {
     public static void main(String[] args) throws IOException {
         coop();
         challenge();
+        chain();
+        grip();
         animation();
         compatibility();
         upgrade();
@@ -109,17 +111,18 @@ class Checks {
     }
 
     static void compatibility() {
-        assert swap(IDLE,false,false,true,false)==Swap.NORMAL;
-        assert swap(IDLE,false,false,true,true)==Swap.USE;
+        assert swap(IDLE,false,true,false)==Swap.NORMAL;
+        assert swap(IDLE,false,true,true)==Swap.USE;
         for (int mode : new int[]{DAB,ANCHOR,LIFT}) {
-            assert swap(mode,true,false,true,true)==Swap.TAP;
-            assert swap(mode,true,false,false,true)==Swap.NORMAL;
+            assert swap(mode,true,true,true)==Swap.TAP;
+            assert swap(mode,true,false,true)==Swap.NORMAL;
         }
-        assert swap(DAB,false,false,true,false)==Swap.TAP;
-        assert swap(ANCHOR,false,true,true,false)==Swap.NORMAL;
-        assert swap(ANCHOR,false,true,true,true)==Swap.EXTEND;
-        assert swap(LIFT,false,false,true,true)==Swap.NORMAL;
-        assert swap(REEL,true,false,true,true)==Swap.NORMAL;
+        assert swap(DAB,false,true,false)==Swap.TAP;
+        assert swap(ANCHOR,false,true,false)==Swap.NORMAL;
+        assert swap(ANCHOR,false,true,true)==Swap.NORMAL;
+        assert swap(LIFT,false,true,true)==Swap.TAP;
+        assert swap(LIFT,false,false,false)==Swap.NORMAL;
+        assert swap(REEL,true,true,true)==Swap.NORMAL;
         var a=new Challenge.TapGate();
         var b=new Challenge.TapGate();
         assert a.accept(0) && b.accept(0);
@@ -165,12 +168,118 @@ class Checks {
         assert Challenge.effort(0,0)<Challenge.effort(20,0);
         assert Challenge.effort(20,0)<Challenge.effort(20,1);
         assert Challenge.effort(20,1)==12;
-        for (int n=1;n<=5;n++) assert 12*n*2 < Challenge.duration(n);
         var trial=new TrialWire(TrialWire.LIFT,105,22,28,3,53);
         assert trial.equals(TrialWire.read(trial.encode()));
         assert TrialWire.read(new byte[24])==null;
         assert TrialWire.read(new TrialWire(1,10,101,100,3,0).encode())==null;
         System.out.println("OK: plain / perfect / overload, solo spam, load and trial packets");
+    }
+
+    static void chain() {
+        assert Chain.inReach(.2,-1,.2) && Chain.inReach(0,.4,.5);
+        assert !Chain.inReach(.7,0,.7) && !Chain.inReach(0,.8,0) && !Chain.inReach(0,-1.2,0);
+        var line=new Chain<>("top",3);
+        line.begin(0,true);
+        assert line.mode()==ANCHOR && line.join("top","one",p->false);
+        assert !line.join("top","two",p->true) && !line.join("one","two",p->!p.equals("one"));
+        assert !line.join("one","two",p->!p.equals("two")) && !line.join("one","top",p->true);
+        assert line.join("one","two",p->true) && line.join("two","three",p->true);
+        assert line.grouped() && !line.join("three","four",p->true);
+        for (int t=0;t<12000;t++) {
+            line.tap("three",t);
+            assert line.strain(t,p->false) && line.mode()==ANCHOR && line.cps()==0;
+        }
+        assert line.detach("three").equals(List.of("three"));
+        assert line.members().equals(List.of("top","one","two")) && line.open("two");
+        assert !line.join("two","three",p->false);
+        assert line.join("two","three",p->true);
+        line.begin(15,true);
+        assert line.mode()==LIFT && line.percent()>0 && line.goal()==10 && !line.open("three");
+        for (int t=0;t<150 && line.mode()==LIFT;t++) {
+            if (t%5==0) for (String p:line.members()) line.tap(p,t);
+            line.tap("outsider",t);
+            assert line.strain(t,p->true);
+            if (t==24) assert line.cps()==16 && line.own("top")==4 && line.own("three")==4 && line.own("outsider")==0;
+        }
+        assert line.mode()==REEL && line.percent()==100;
+        int previous=100;
+        for (String name:List.of("one","two","three")) {
+            int t=0;
+            Chain.Step step=Chain.step(0,line.lifted());
+            while (step.across()<1 && t<30) {
+                var next=Chain.step(++t,line.lifted());
+                assert next.rise()>=step.rise() && next.across()>=step.across();
+                assert next.across()==0 || next.rise()==1 : "must clear the lip first";
+                if (next.across()<.5) assert Math.abs(next.followerRise(1.32)-next.rise()*1.32)<1e-7;
+                step=next;
+            }
+            assert t<previous && t==Chain.reelTicks(line.lifted()) && step.rise()==1 && step.across()==1;
+            assert Math.abs(step.followerRise(1.70)-Chain.GAP)<1e-7;
+            previous=t;
+            assert line.landed().equals(name) && line.grouped();
+        }
+        assert line.count()==0;
+
+        var drop=new Chain<>(1,2);
+        assert drop.join(1,2,p->true);
+        drop.begin(5,true);
+        for (int t=0;t<30;t++) {
+            if (t%4==0) { drop.tap(1,t); drop.tap(2,t); }
+            assert drop.strain(t,p->true);
+        }
+        int tension=drop.percent();
+        assert drop.strain(30,p->p!=1) && drop.own(1)==0 && drop.own(2)>0 && drop.percent()<tension;
+        assert drop.strain(50,p->true) && drop.cps()==0 : "old clicks must expire";
+        boolean holding=true;
+        for (int t=51;t<180 && holding;t++) holding=drop.strain(t,p->true);
+        assert !holding && drop.percent()==0;
+
+        var pair=new Chain<>(1,1);
+        assert pair.join(1,2,p->false);
+        assert !pair.open(2) && pair.detach(2).equals(List.of(2));
+        assert pair.tail()==1 && pair.join(1,2,p->false);
+        pair.begin(12,false);
+        assert pair.mode()==REEL && pair.goal()>drop.goal();
+        System.out.println("OK: air grip, tail release/rejoin, unlimited hold, pooled CPS, exhaustion, slip and depth boost");
+    }
+
+    // Forward-transform the arm cuboid's actual end face, including the slim-skin pivot offset.
+    static double[] palm(ChainAnim.Feet feet,ChainAnim.Pose pose,boolean left,boolean slim) {
+        var arm=left ? pose.leftArm() : pose.rightArm();
+        float x=(left ? 1 : -1)*(slim ? .5f : 1);
+        var p=arm.model(x);
+        double y=10*arm.stretch()*Math.cos(p.xRot()), z=10*arm.stretch()*Math.sin(p.xRot());
+        double c=Math.cos(p.zRot()), s=Math.sin(p.zRot());
+        double u=p.x()+x*c-y*s, v=24.016-p.y()-x*s-y*c, f=-p.z()-z;
+        double a=Math.toRadians(pose.yaw()), k=.9375*feet.scale()/16;
+        return new double[]{feet.x()+k*(u*Math.cos(a)-f*Math.sin(a)),feet.y()+k*v,feet.z()+k*(f*Math.cos(a)+u*Math.sin(a))};
+    }
+    static void grip() {
+        var ids=List.of(19,3,45,16,9,8);
+        for (int mode:new int[]{ANCHOR,LIFT,REEL}) for (float yaw:new float[]{0,90,-131,179}) {
+            var state=new ChainWire(mode,yaw,0,50,18,16,4,ANIM|HUD,ids);
+            assert state.equals(ChainWire.read(state.encode()));
+            for (double drop:new double[]{1.32,1.5,1.70}) for (double reach:new double[]{.86,1.18}) {
+                var feet=new ChainAnim.Feet[ids.size()];
+                var poses=new ChainAnim.Pose[ids.size()];
+                feet[0]=new ChainAnim.Feet(-19374,92,11244,1);
+                for (int i=1;i<ids.size();i++) feet[i]=new ChainAnim.Feet(feet[0].x()-reach*Math.sin(Math.toRadians(yaw)),
+                        feet[0].y()-drop-(i-1)*Chain.GAP,feet[0].z()+reach*Math.cos(Math.toRadians(yaw)),1);
+                for (int i=0;i<ids.size();i++) poses[i]=ChainAnim.pose(state,i,feet,18.2,.5f);
+                for (int i=1;i<ids.size();i++) {
+                    boolean lowerLeft=state.leftUp(i);
+                    var upperPalm=palm(feet[i-1],poses[i-1],i==1 ? !lowerLeft : lowerLeft,i%2==1);
+                    var lowerPalm=palm(feet[i],poses[i],lowerLeft,i%2==0);
+                    for (int j=0;j<3;j++) assert Math.abs(upperPalm[j]-lowerPalm[j])<.0001 : "gap at "+i+" yaw "+yaw;
+                }
+            }
+        }
+        assert ChainWire.read(new byte[0])==null;
+        assert ChainWire.read(new ChainWire(LIFT,0,0,30,2,5,3,HUD,List.of(1,2)).encode())==null;
+        assert ChainWire.read(new ChainWire(ANCHOR,Float.NaN,0,0,0,0,0,0,List.of(1)).encode())==null;
+        assert ChainWire.read(new ChainWire(ANCHOR,0,0,0,0,0,0,0,List.of(1,1)).encode())==null;
+        assert ChainWire.clear(5).equals(ChainWire.read(ChainWire.clear(5).encode()));
+        System.out.println("OK: shared hand contact across six avatars, classic/slim skins, ledge offsets, yaw and chain protocol");
     }
 
     static void animation() {

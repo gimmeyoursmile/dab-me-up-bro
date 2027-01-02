@@ -33,6 +33,7 @@ public final class PingClient implements ClientModInitializer {
     private static final Packet.Type<Packet> COOP = new Packet.Type<>(Identifier.parse(CoopWire.CHANNEL));
     private static final Packet.Type<Packet> INPUT = new Packet.Type<>(Identifier.parse(TrialWire.INPUT));
     private static final Packet.Type<Packet> DISPLAY = new Packet.Type<>(Identifier.parse(TrialWire.DISPLAY));
+    private static final Packet.Type<Packet> CHAIN = new Packet.Type<>(Identifier.parse(ChainWire.CHANNEL));
     private static ClientLevel level;
     private static Frame frame = Frame.OFF;
     private static long received;
@@ -42,6 +43,8 @@ public final class PingClient implements ClientModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(INPUT,Packet.codec(INPUT));
         PayloadTypeRegistry.clientboundPlay().register(DISPLAY,Packet.codec(DISPLAY));
         ClientPlayNetworking.registerGlobalReceiver(DISPLAY,(packet,ctx)->TrialHud.receive(ctx.client(),TrialWire.read(packet.data)));
+        PayloadTypeRegistry.clientboundPlay().register(CHAIN,Packet.codec(CHAIN));
+        ClientPlayNetworking.registerGlobalReceiver(CHAIN,(packet,ctx)->ChainClient.receive(ctx.client(),ChainWire.read(packet.data)));
         CoopClient.init();
         PayloadTypeRegistry.clientboundPlay().register(COOP, Packet.codec(COOP));
         ClientPlayNetworking.registerGlobalReceiver(COOP, (packet, context) -> {
@@ -57,9 +60,10 @@ public final class PingClient implements ClientModInitializer {
                 received = System.nanoTime();
             } catch (IOException ignored) { reset(); }
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> { reset(); CoopClient.clear(); TrialHud.clear(); });
+        ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> { reset(); CoopClient.clear(); ChainClient.clear(); TrialHud.clear(); });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             TrialHud.tick(mc);
+            ChainClient.tick(mc);
             CoopClient.tick(mc);
             if (level != mc.level || !frame.enabled() || System.nanoTime() - received > 6_000_000_000L) {
                 if (level != null || frame.enabled()) reset();

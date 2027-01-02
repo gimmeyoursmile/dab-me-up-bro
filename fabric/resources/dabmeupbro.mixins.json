@@ -2,6 +2,6 @@
   "required": true,
   "package": "dev.dabmeupbro.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["MouseMixin", "KeyboardMixin", "MapCursor", "PlayerPoseMixin", "AvatarPoseMixin", "HandMixin"],
+  "client": ["MouseMixin", "KeyboardMixin", "GripInputMixin", "MapCursor", "PlayerPoseMixin", "AvatarPoseMixin", "HandMixin"],
   "injectors": {"defaultRequire": 1}
 }

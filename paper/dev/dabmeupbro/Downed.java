@@ -62,10 +62,6 @@ final class Downed implements Listener {
         var cause = event.getCause();
         if (cause == EntityDamageEvent.DamageCause.VOID || cause == EntityDamageEvent.DamageCause.KILL
                 || cause == EntityDamageEvent.DamageCause.SUICIDE) return;
-        if (cause == EntityDamageEvent.DamageCause.FALL && gestures.protectFall(p)) {
-            event.setCancelled(true);
-            return;
-        }
         if (!fx.features.downed || gestures.trials.clapDamage(p)) return;
         if (event.getFinalDamage() <= 0) return;
         Fall f = fallen.get(p.getUniqueId());

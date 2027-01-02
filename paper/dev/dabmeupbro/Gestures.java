@@ -10,7 +10,6 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.potion.*;
-import org.bukkit.util.Vector;
 import static dev.dabmeupbro.CoopWire.Kind.*;
 
 final class Gestures implements Listener {
@@ -19,16 +18,15 @@ final class Gestures implements Listener {
     final Downed downed;
     final Trials trials;
     private final DabMeUpBro plugin;
-    private record Pair(Player a, Player b, CoopRules.Action action, int end, Location landing) {
+    private record Pair(Player a, Player b, int end) {
         boolean has(Player p) { return a == p || b == p; }
     }
     private static final class Offer {
         final Player actor, initialTarget;
-        final CoopRules.Action action;
         final int end;
         final Set<UUID> viewers = new LinkedHashSet<>();
-        Offer(Player actor, CoopRules.Action action, int end, Player initialTarget) {
-            this.actor = actor; this.action = action; this.end = end; this.initialTarget = initialTarget;
+        Offer(Player actor, int end, Player initialTarget) {
+            this.actor = actor; this.end = end; this.initialTarget = initialTarget;
         }
     }
     private record Pending(Player offerer, Player responder, int end) {}
@@ -37,7 +35,7 @@ final class Gestures implements Listener {
     private final Set<Pair> active = new HashSet<>();
     private final Map<UUID, Pending> pending = new HashMap<>();
     private final Map<UUID, Integer> cooldown = new HashMap<>();
-    private final Map<UUID, Integer> safeFall = new HashMap<>();
+    private final Map<Player,Location> guidedMoves = new HashMap<>();
     private int now;
 
     Gestures(DabMeUpBro plugin, VoiceGroups groups, CoopEffects fx) {
@@ -78,14 +76,17 @@ final class Gestures implements Listener {
                 && !downed.down(p) && !downed.helping(p) && !trials.busy(p) && !inPending(p)
                 && active.stream().noneMatch(pair -> pair.has(p));
     }
+    boolean canCatch(Player p) {
+        return ready(p) && !offers.containsKey(p.getUniqueId()) && !cooldown.containsKey(p.getUniqueId());
+    }
     private boolean pendingTo(Player responder, Player offerer) {
         Pending x = pending.get(responder.getUniqueId());
         return x != null && x.offerer == offerer;
     }
     private Player find(Player p, boolean command) {
-        return p.getWorld().getNearbyPlayers(p.getLocation(), 4.0).stream()
+        return p.getWorld().getNearbyPlayers(p.getLocation(), 4.01).stream()
                 .filter(q -> available(q) && near(p,q) && (command || groups.same(p,q)
-                        || offers.containsKey(q.getUniqueId()) || pendingTo(p,q)))
+                        || trials.freeHand(q) || offers.containsKey(q.getUniqueId()) || pendingTo(p,q)))
                 .filter(q -> aiming(p,q,.24))
                 .min(Comparator.comparingDouble(q -> q.getLocation().distanceSquared(p.getLocation()))).orElse(null);
     }
@@ -120,11 +121,16 @@ final class Gestures implements Listener {
             if (hit!=null && hit.getHitEntity() instanceof org.bukkit.entity.Mob) { plugin.ping(p,null); return; }
         }
         if (q==null) {
-            if (allowPing && !sneak && !occupied(p)) plugin.ping(p,null);
+            if (sneak) {
+                if (!openLedge(p,null) && !occupied(p)) p.sendActionBar(Component.text("Встань на край и смотри за уступ"));
+            } else if (allowPing && !occupied(p)) plugin.ping(p,null);
             return;
         }
         if (!use(p,q,true,true)) p.sendActionBar(Component.text(
-                "Не получается. Для подсадки присядь и смотри на нижнего игрока; для спасения освободи руку"));
+                "Для подсадки присядь на краю, для зацепа смотри на нижнего, для спасения освободи руку"));
+    }
+    private boolean openLedge(Player p,Player target) {
+        return fx.features.pull && crouching(p) && canCatch(p) && trials.open(p,target);
     }
     boolean use(Player p,Player direct,boolean command) { return use(p,direct,command,false); }
     private boolean use(Player p, Player direct, boolean command, boolean middle) {
@@ -140,38 +146,18 @@ final class Gestures implements Listener {
             }
             return false;
         }
-        if ((!ready(p) && !trials.tail(p)) || (!middle && !freeHand(p))) return false;
-        if (q == null || !available(q) || !near(p,q) || !aiming(p,q,.28)) return false;
-        if (trials.tail(p) || trials.tail(q)) {
-            if (offers.containsKey(p.getUniqueId()) || offers.containsKey(q.getUniqueId())) return false;
-            return trials.link(p,q,ready(p),ready(q));
-        }
+        if (!ready(p) || (!middle && !freeHand(p))) return false;
+        if (q == null) return command && openLedge(p,null);
+        if (!available(q) || !near(p,q) || !aiming(p,q,.28)) return false;
+        if (trials.busy(q)) return canCatch(p) && trials.grab(p,q);
         Offer offer = offers.get(q.getUniqueId());
         if (offer != null && !offerAlive(offer)) {
             endOffer(offer);
             offer = null;
         }
         if (offer != null) {
-            if (pullOnly && offer.action != CoopRules.Action.PULL) return false;
-            if (context(q,p) != offer.action) return false;
+            if (pullOnly || context(q,p) != CoopRules.Action.CLAP) return false;
             if (cooldown.containsKey(p.getUniqueId()) || cooldown.containsKey(q.getUniqueId())) return false;
-            if (offer.action == CoopRules.Action.PULL) {
-                if (trials.anchorOpen(q)) {
-                    if (!groups.same(q,p) || !ready(p)) return false;
-                    endOffer(p);
-                    if (!trials.grab(q,p)) return false;
-                    if (!trials.anchorOpen(q)) endOffer(q);
-                    return true;
-                }
-                if (!ready(q)) {
-                    if (trials.busy(q)) endOffer(q);
-                    return false;
-                }
-                endOffer(p);
-                trials.lift(q,p);
-                if (!trials.anchorOpen(q)) endOffer(q);
-                return true;
-            }
             if (!ready(q)) return false;
             endOffer(p);
             endOffer(offer);
@@ -191,24 +177,21 @@ final class Gestures implements Listener {
                 || cooldown.containsKey(p.getUniqueId()) || cooldown.containsKey(q.getUniqueId())
                 || !ready(q)) return false;
         var action = context(p,q);
-        if (action == CoopRules.Action.NONE || (pullOnly && action != CoopRules.Action.PULL)) return false;
-        boolean lift = action == CoopRules.Action.PULL;
-        if (lift ? !fx.features.pull || !crouching(p) : !fx.features.dab) return false;
-        Offer opened = new Offer(p,action,now+OFFER_TICKS,q);
+        if (action == CoopRules.Action.PULL) return openLedge(p,q);
+        if (pullOnly) return openLedge(p,null);
+        if (action != CoopRules.Action.CLAP || !fx.features.dab) return false;
+        Offer opened = new Offer(p,now+OFFER_TICKS,q);
         offers.put(p.getUniqueId(), opened);
         refreshViewers(opened);
-        fx.scene(lift ? REACH_DOWN : REACH,p,q,OFFER_TICKS);
+        fx.scene(REACH,p,q,OFFER_TICKS);
         p.sendActionBar(Component.text("Рука протянута • 7 с"));
-        q.sendActionBar(Component.text(p.getName() + (lift ? " тянет руку с уступа" : " • Дай пять!") + " • Ответь жестом или /hand"));
+        q.sendActionBar(Component.text(p.getName() + " • Дай пять! • Ответь жестом или /hand"));
         return true;
     }
     private CoopRules.Action context(Player high, Player low) {
-        double h = high.getY() - low.getY();
-        if (h < 1.5 || h > 4.0) return CoopRules.action(h, false);
-        Vector delta = low.getLocation().subtract(high.getLocation()).toVector().setY(0);
-        if (delta.lengthSquared() < .15 || !supported(high) || !supported(low)) return CoopRules.Action.NONE;
-        Location edge = high.getLocation().add(delta.normalize().multiply(.85)).subtract(0,.15,0);
-        return CoopRules.action(h, edge.getBlock().isPassable() && edge.subtract(0,1,0).getBlock().isPassable());
+        // Ledge.find checks support and the entire grip column, including an airborne responder.
+        double height=high.getY()-low.getY();
+        return CoopRules.action(height,height>=1.5 && supported(high));
     }
     static boolean supported(Player p) {
         return p.collidesAt(p.getLocation().subtract(0,.08,0));
@@ -216,7 +199,7 @@ final class Gestures implements Listener {
     void clap(Player a, Player b, Challenge.Outcome result, int power) {
         a.lookAt(b, LookAnchor.EYES, LookAnchor.EYES);
         b.lookAt(a, LookAnchor.EYES, LookAnchor.EYES);
-        active.add(new Pair(a,b,CoopRules.Action.CLAP,now+20,null));
+        active.add(new Pair(a,b,now+20));
         for (Player p : List.of(a,b)) {
             int streak=trials.streak(p);
             if (fx.features.animations) p.swingMainHand();
@@ -231,64 +214,21 @@ final class Gestures implements Listener {
         boolean overload = result == Challenge.Outcome.OVERLOAD;
         fx.scene(overload ? DAB_OVERLOAD : DAB_CLAP, a, b, overload ? 34 : 20, power);
     }
-    void pull(Player high, Player low) {
-        Location start = low.getLocation();
-        Location end = high.getLocation();
-        Vector dir = end.toVector().subtract(start.toVector()).setY(0).normalize();
-        // Aim behind the helper where possible; don't pull into a ceiling or a hole.
-        Location landing = null;
-        for (double offset : new double[]{.85, .45, 0}) {
-            Location candidate = end.clone().add(dir.clone().multiply(offset));
-            if (!low.collidesAt(candidate) && low.collidesAt(candidate.clone().subtract(0,.15,0))
-                    && candidate.getWorld().getWorldBorder().isInside(candidate)) { landing = candidate; break; }
-        }
-        if (landing == null || !clearArc(low,start,landing)) {
-            high.sendActionBar(Component.text("Нет места для подсадки"));
-            low.sendActionBar(Component.text("Нет места для подсадки"));
-            return;
-        }
-        active.add(new Pair(high,low,CoopRules.Action.PULL,now+18,landing));
-        safeFall.put(low.getUniqueId(),now+36);
-        low.setFallDistance(0);
-        low.setVelocity(new Vector(0,.66,0));
-        fx.scene(PULL,high,low,18);
+    // Only suppress cleanup for our own exact, synchronous reposition. Other plugins may
+    // still cancel or redirect it; a redirected teleport must end the grip normally.
+    boolean reposition(Player p,Location to) {
+        Location view=p.getLocation();
+        if (to.getWorld()!=view.getWorld() || guidedMoves.containsKey(p)) return false;
+        guidedMoves.put(p,to);
+        try {
+            return p.teleport(to.clone().setRotation(view.getYaw(),view.getPitch()),PlayerTeleportEvent.TeleportCause.PLUGIN)
+                    && p.getWorld()==to.getWorld() && p.getLocation().distanceSquared(to)<.0001;
+        } finally { guidedMoves.remove(p); }
     }
-    private boolean clearArc(Player p, Location from, Location to) {
-        Location peak = from.clone();
-        peak.setY(to.getY()+.45);
-        Location above = to.clone().add(0,.45,0);
-        for (int i=1; i<=16; i++) {
-            double t = i/16.0;
-            if (p.collidesAt(from.clone().add(peak.clone().subtract(from).toVector().multiply(t)))
-                    || p.collidesAt(peak.clone().add(above.clone().subtract(peak).toVector().multiply(t)))) return false;
-        }
-        return true;
-    }
-    private boolean advance(Pair pair) {
-        Player p = pair.b;
-        Location pos = p.getLocation();
-        Vector delta = pair.landing.toVector().subtract(pos.toVector());
-        double rise = delta.getY();
-        delta.setY(0);
-        if (delta.lengthSquared() > 25 || Math.abs(rise) > 4) return false;
-        p.setFallDistance(0);
-        if (rise > .03 && pair.end-now > 7) {
-            p.setVelocity(new Vector(0,Math.min(.66, rise*.46+.18),0));
-        } else {
-            if (delta.lengthSquared() < .08) { p.setVelocity(new Vector(0,-.06,0)); return false; }
-            if (delta.length() > .48) delta.normalize().multiply(.48);
-            delta.setY(Math.clamp((rise+.25)*.4,-.15,.18));
-            if (p.collidesAt(pos.clone().add(delta))) return false;
-            p.setVelocity(delta);
-        }
-        return true;
-    }
-    boolean protectFall(Player p) { return safeFall.remove(p.getUniqueId()) != null; }
-    void insure(Player p) { safeFall.put(p.getUniqueId(),now+36); p.setFallDistance(0); }
     void cancel(Player p) {
         pending.values().removeIf(x -> x.offerer == p || x.responder == p);
         withdraw(p);
-        trials.end(p);
+        trials.cancel(p);
     }
     @EventHandler public void jumpInput(PlayerInputEvent e) { trials.jump(e.getPlayer(),e.getInput().isJump()); }
     @EventHandler public void jump(com.destroystokyo.paper.event.player.PlayerJumpEvent e) {
@@ -302,24 +242,25 @@ final class Gestures implements Listener {
         if (e instanceof PlayerTeleportEvent || !e.hasChangedPosition()) return;
         if (trials.locked(e.getPlayer())) { e.setCancelled(true); return; }
         for (Pair pair : active) {
-            if (pair.a == e.getPlayer() || (pair.action == CoopRules.Action.CLAP && pair.b == e.getPlayer())) {
+            if (pair.has(e.getPlayer())) {
                 e.setCancelled(true);
                 return;
             }
         }
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void teleport(PlayerTeleportEvent e) { forget(e.getPlayer()); }
+    public void teleport(PlayerTeleportEvent e) {
+        var expected=guidedMoves.get(e.getPlayer());
+        if (expected!=null && e.getCause()==PlayerTeleportEvent.TeleportCause.PLUGIN
+                && e.getTo().getWorld()==expected.getWorld() && e.getTo().distanceSquared(expected)<.0001) return;
+        forget(e.getPlayer());
+    }
 
     void tick() {
         now++;
         downed.tick(now);
         trials.tick(now);
         resolvePending();
-        safeFall.entrySet().removeIf(e -> {
-            Player p = Bukkit.getPlayer(e.getKey());
-            return e.getValue() <= now || p == null || (e.getValue()-now < 31 && supported(p));
-        });
         cooldown.values().removeIf(until -> now >= until);
         for (Offer o : List.copyOf(offers.values())) {
             if (!offerAlive(o)) {
@@ -335,13 +276,10 @@ final class Gestures implements Listener {
         for (Pair pair : List.copyOf(active)) {
             boolean expired = now >= pair.end;
             boolean invalid = !available(pair.a) || !available(pair.b) || pair.a.getWorld() != pair.b.getWorld();
-            boolean failed = !expired && !invalid && pair.action == CoopRules.Action.PULL && !advance(pair);
-            if (expired || invalid || failed) {
+            if (expired || invalid) {
                 active.remove(pair);
                 // The overload animation is longer than the 20-tick movement pair and settles on its own.
-                if (!(expired && !invalid && pair.action == CoopRules.Action.CLAP)) {
-                    fx.scene(STOP,pair.a,pair.b,0);
-                }
+                if (invalid) fx.scene(STOP,pair.a,pair.b,0);
             }
         }
     }
@@ -365,17 +303,7 @@ final class Gestures implements Listener {
         }
     }
     private boolean offerAlive(Offer o) {
-        if (!offerValid(o)) return false;
-        return o.end > now || (o.action == CoopRules.Action.PULL && trials.anchorOpen(o.actor));
-    }
-    private boolean offerValid(Offer o) {
-        Player actor = o.actor;
-        if (!available(actor) || downed.down(actor) || downed.helping(actor)) return false;
-        if (o.action == CoopRules.Action.PULL) {
-            if (trials.anchorOpen(actor)) return true;
-            if (trials.busy(actor)) return false;
-        }
-        return ready(actor);
+        return o.end>now && ready(o.actor);
     }
     private void refreshViewers(Offer o) {
         Set<UUID> wanted = new LinkedHashSet<>();
@@ -420,11 +348,9 @@ final class Gestures implements Listener {
         withdraw(p);
         active.removeIf(pair -> {
             if (!pair.has(p)) return false;
-            safeFall.remove(pair.b.getUniqueId());
             fx.scene(STOP,pair.a,pair.b,0);
             return true;
         });
         cooldown.remove(p.getUniqueId());
-        safeFall.remove(p.getUniqueId());
     }
 }

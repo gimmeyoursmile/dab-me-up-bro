@@ -1,6 +1,8 @@
 package dev.dabmeupbro.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import dev.dabmeupbro.ChainClient;
 import dev.dabmeupbro.CoopClient;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -17,6 +19,14 @@ abstract class HandMixin {
     private void dabmeupbro$reach(PoseStack stack, SubmitNodeCollector collector, int light, float equip,
                                  float swing, HumanoidArm arm, PlayerRenderState state, CallbackInfo ci) {
         if (state.avatarRenderState == null) return;
+        var grip=ChainClient.pose(state.avatarRenderState);
+        if (grip!=null) {
+            boolean left=arm==HumanoidArm.LEFT;
+            boolean up=grip.hanging() && left==grip.leftUp();
+            stack.translate(left ? .12f : -.12f,up ? .31f : -.035f,-.17f);
+            stack.rotateDegrees(Axis.XP,up ? 21f : -9f);
+            return;
+        }
         var pose = CoopClient.pose(state.avatarRenderState.id);
         if (pose == null) return;
         float t = pose.reach();

@@ -37,5 +37,4 @@ final class Challenge {
     static int effort(double armor, double fullness) {
         return 5+(int)Math.round(3*Math.clamp(armor/20,0,1)+4*Math.clamp(fullness,0,1));
     }
-    static int duration(int count) { return 70+24*(count-1); }
 }

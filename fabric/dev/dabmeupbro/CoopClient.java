@@ -84,7 +84,13 @@ public final class CoopClient {
         if (a == null || b == null) return;
         Motion m = new Motion(event, System.nanoTime());
         switch (kind) {
-            case DAB_QTE, DAB_CLAP, DAB_OVERLOAD, PULL, SAVED -> {
+            case PULL -> {
+                if (!ChainClient.contains(event.actor())) {
+                    poses.put(event.actor(),m);
+                    poses.put(event.partner(),m);
+                }
+            }
+            case DAB_QTE, DAB_CLAP, DAB_OVERLOAD, SAVED -> {
                 poses.put(event.actor(), m);
                 poses.put(event.partner(), m);
             }

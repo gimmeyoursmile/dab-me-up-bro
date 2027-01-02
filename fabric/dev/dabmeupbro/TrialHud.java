@@ -11,7 +11,7 @@ final class TrialHud {
     private static long heartbeat, update;
     static boolean connected() { return server!=null && System.nanoTime()-heartbeat<6_000_000_000L; }
     static boolean allowed(int mask) { return !connected() || server.has(mask); }
-    static boolean active() { return trial!=null && System.nanoTime()-update<1_500_000_000L; }
+    static boolean active() { return ChainClient.local()!=null || (trial!=null && System.nanoTime()-update<1_500_000_000L); }
     static void clear() { server=null; trial=null; world=null; }
     static void receive(Minecraft mc,TrialWire state) {
         if (state==null || mc.level==null) return;
@@ -35,8 +35,44 @@ final class TrialHud {
     static void tick(Minecraft mc) {
         if (world!=mc.level || mc.player==null || mc.player.isDeadOrDying()) clear();
     }
+    static String chainTip(ChainWire s,int index) {
+        String letGo="["+Controls.cancelKey()+"] Отпустить";
+        if (s.mode()==REEL) return "Перехват • тянем по очереди";
+        if (s.members().size()==1) return "Жди зацепа • "+letGo;
+        if (s.has(ChainWire.TIRED)) return "Нет сил — поешь! • "+letGo;
+        if (s.has(ChainWire.ANCHOR_TIRED)) return "Верхнему нужна еда";
+        if (s.mode()==LIFT) return "["+Controls.tapKey()+"] "+(s.cps()<s.goal() ? "Быстрее!" : "Держи темп!")+" • "+letGo;
+        if (index==0) return "["+Controls.tapKey()+"] Тянуть • "+letGo;
+        return index==s.members().size()-1 ? letGo+" хват" : letGo+" звенья снизу";
+    }
+    private static void drawChain(GuiGraphicsExtractor g,ChainWire s) {
+        if (!s.has(HUD)) return;
+        var mc=Minecraft.getInstance();
+        int index=s.members().indexOf(mc.player.getId());
+        int x=g.guiWidth()/2-105, y=Math.min(g.guiHeight()-98,g.guiHeight()/2+26);
+        int count=s.members().size()-1;
+        boolean lift=s.mode()==LIFT, rising=s.mode()==REEL;
+        boolean losing=lift && (s.cps()<s.goal() || s.has(ChainWire.ANCHOR_TIRED));
+        int color=losing ? 0xffff7165 : lift || rising ? 0xff76f4ad : 0xff69dafb;
+        String title=lift ? "ХВАТКА "+s.percent()+"%" : rising ? "ПОДЪЁМ" : "ЦЕПОЧКА";
+        String stat=lift ? s.cps()+"/"+s.goal()+" CPS • ты "+s.own() : index==0 ? "Верхний • ×"+count : "Звено "+index+"/"+count;
+        g.fill(x-6,y-5,x+216,y+33,0xe80e151c);
+        g.text(mc.font,title,x,y,color);
+        g.text(mc.font,stat,x+210-mc.font.width(stat),y,0xffffffff);
+        if (lift) {
+            g.fill(x,y+12,x+210,y+18,0xff32414f);
+            g.fill(x,y+12,x+210*s.percent()/100,y+18,color);
+        } else {
+            int slots=count+1;
+            for (int i=0;i<slots;i++) g.fill(x+210*i/slots,y+12,x+210*(i+1)/slots-1,y+18,
+                    i==index ? 0xffffcf72 : color);
+        }
+        if (Controls.on("hints")) g.text(mc.font,mc.font.plainSubstrByWidth(chainTip(s,index),210),x,y+22,0xffd7e1e6);
+    }
     static void draw(GuiGraphicsExtractor g) {
         if (!Controls.on("enabled") || !Controls.on("hud") || !allowed(HUD) || !active()) return;
+        var line=ChainClient.local();
+        if (line!=null) { drawChain(g,line); return; }
         var s=trial;
         int x=g.guiWidth()/2-100, y=Math.min(g.guiHeight()-98,g.guiHeight()/2+26);
         var font=Minecraft.getInstance().font;
