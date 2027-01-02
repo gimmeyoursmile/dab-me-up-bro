@@ -10,8 +10,7 @@ final class Chain<T> {
     private final List<T> members = new ArrayList<>();
     private final List<T> view = Collections.unmodifiableList(members);
     private final Map<T,Deque<Integer>> clicks = new HashMap<>();
-    private final int capacity;
-    private boolean grouped;
+    private int capacity;
     private int mode = ANCHOR, tension, cps, goal, lifted;
 
     Chain(T anchor, int capacity) { members.add(anchor); this.capacity=capacity; }
@@ -21,22 +20,17 @@ final class Chain<T> {
     int count() { return members.size()-1; }
     int mode() { return mode; }
     int lifted() { return lifted; }
-    boolean grouped() { return grouped; }
+    void capacity(int limit) { capacity=limit; }
     int percent() { return tension==0 ? 0 : Math.max(1,tension/10); }
     int goal() { return goal; }
     int cps() { return cps; }
     int own(T p) { var q=clicks.get(p); return q==null ? 0 : q.size(); }
 
     boolean open(T hand) { return mode==ANCHOR && tail().equals(hand) && count()<capacity; }
-    boolean accepts(T hand,T p,Predicate<T> sameGroup) {
-        return open(hand) && !members.contains(p) && ((!grouped && count()==0)
-                || (sameGroup.test(p) && members.stream().allMatch(sameGroup)));
-    }
-    boolean join(T hand,T p,Predicate<T> sameGroup) {
-        if (!accepts(hand,p,sameGroup)) return false;
+    boolean accepts(T hand,T p) { return open(hand) && !members.contains(p); }
+    boolean join(T hand,T p) {
+        if (!accepts(hand,p)) return false;
         members.add(p);
-        // A group chain stays private even while the last player is away or already on the ledge.
-        if (count()>1) grouped=true;
         return true;
     }
     List<T> detach(T p) {

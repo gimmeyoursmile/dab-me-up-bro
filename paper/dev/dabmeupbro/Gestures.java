@@ -45,7 +45,7 @@ final class Gestures implements Listener {
         this.plugin=plugin;
         this.fx = fx;
         downed = new Downed(plugin, groups, fx, this);
-        trials = new Trials(this,fx,groups);
+        trials = new Trials(this,fx);
         shoulders=new Shoulders(this,fx);
         boosts=new Boosts(fx);
     }

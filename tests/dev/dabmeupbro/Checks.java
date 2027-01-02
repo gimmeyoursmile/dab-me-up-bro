@@ -181,19 +181,20 @@ class Checks {
         assert !Chain.inReach(.7,0,.7) && !Chain.inReach(0,.8,0) && !Chain.inReach(0,-1.2,0);
         var line=new Chain<>("top",3);
         line.begin(0,true);
-        assert line.mode()==ANCHOR && line.join("top","one",p->false);
-        assert !line.join("top","two",p->true) && !line.join("one","two",p->!p.equals("one"));
-        assert !line.join("one","two",p->!p.equals("two")) && !line.join("one","top",p->true);
-        assert line.join("one","two",p->true) && line.join("two","three",p->true);
-        assert line.grouped() && !line.join("three","four",p->true);
+        assert line.mode()==ANCHOR && line.join("top","one");
+        assert !line.join("top","two") && !line.join("one","top");
+        assert line.join("one","two") && line.join("two","three");
+        assert !line.join("three","four");
         for (int t=0;t<12000;t++) {
             line.tap("three",t);
             assert line.strain(t,p->false) && line.mode()==ANCHOR && line.cps()==0;
         }
         assert line.detach("three").equals(List.of("three"));
         assert line.members().equals(List.of("top","one","two")) && line.open("two");
-        assert !line.join("two","three",p->false);
-        assert line.join("two","three",p->true);
+        line.capacity(1);
+        assert !line.open("two") && line.count()==2 : "reducing the limit must not drop anybody";
+        line.capacity(3);
+        assert line.join("two","three");
         line.begin(15,true);
         assert line.mode()==LIFT && line.percent()>0 && line.goal()==10 && !line.open("three");
         for (int t=0;t<150 && line.mode()==LIFT;t++) {
@@ -217,12 +218,12 @@ class Checks {
             assert t<previous && t==Chain.reelTicks(line.lifted()) && step.rise()==1 && step.across()==1;
             assert Math.abs(step.followerRise(1.70)-Chain.GAP)<1e-7;
             previous=t;
-            assert line.landed().equals(name) && line.grouped();
+            assert line.landed().equals(name);
         }
         assert line.count()==0;
 
         var drop=new Chain<>(1,2);
-        assert drop.join(1,2,p->true);
+        assert drop.join(1,2);
         drop.begin(5,true);
         for (int t=0;t<30;t++) {
             if (t%4==0) { drop.tap(1,t); drop.tap(2,t); }
@@ -236,9 +237,9 @@ class Checks {
         assert !holding && drop.percent()==0;
 
         var pair=new Chain<>(1,1);
-        assert pair.join(1,2,p->false);
+        assert pair.join(1,2);
         assert !pair.open(2) && pair.detach(2).equals(List.of(2));
-        assert pair.tail()==1 && pair.join(1,2,p->false);
+        assert pair.tail()==1 && pair.join(1,2);
         pair.begin(12,false);
         assert pair.mode()==REEL && pair.goal()>drop.goal();
         System.out.println("OK: air grip, tail release/rejoin, unlimited hold, pooled CPS, exhaustion, slip and depth boost");
@@ -383,6 +384,8 @@ class Checks {
         assert CoopRules.allyInReach(group,group,true,625);
         assert !CoopRules.allyInReach(group,group,true,625.01);
         assert !CoopRules.allyInReach(null,null,true,0);
+        assert !CoopRules.allyInReach(group,null,true,1) : "a nearby ungrouped player cannot trigger a knockdown";
+        assert !CoopRules.allyInReach(group,group,false,1) : "a dead or downed teammate cannot trigger a knockdown";
         assert !CoopRules.allyInReach(group,UUID.randomUUID(),true,9);
         assert !CoopRules.allyInReach(group,group,false,9);
         assert CoopRules.action(1,false) == CoopRules.Action.CLAP;

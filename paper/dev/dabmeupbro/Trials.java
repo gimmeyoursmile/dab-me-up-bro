@@ -15,15 +15,14 @@ import static dev.dabmeupbro.TrialWire.*;
 final class Trials {
     private final Gestures gestures;
     private final CoopEffects fx;
-    private final VoiceGroups groups;
     private final Features config;
     private final Map<Player,Session> playing=new HashMap<>();
     private final Map<UUID,Integer> streaks=new HashMap<>();
     private final Map<UUID,String> lethal=new HashMap<>();
     private int now;
 
-    Trials(Gestures gestures,CoopEffects fx,VoiceGroups groups) {
-        this.gestures=gestures; this.fx=fx; this.groups=groups; config=fx.features;
+    Trials(Gestures gestures,CoopEffects fx) {
+        this.gestures=gestures; this.fx=fx; config=fx.features;
     }
     private abstract class Session {
         final Player anchor;
@@ -98,7 +97,6 @@ final class Trials {
         final Chain<Player> line;
         final Ledge ledge;
         final CoopEffects.ChainView view;
-        final UUID group;
         final Set<UUID> dropping=new HashSet<>();
         Ledge.Landing landing;
         int reelTick;
@@ -108,18 +106,15 @@ final class Trials {
             this.ledge=ledge;
             line=new Chain<>(p,capacity);
             view=fx.new ChainView(p);
-            group=groups.group(p);
         }
         int mode() { return line.mode(); }
-        boolean sameGroup(Player p) { return group!=null && group.equals(groups.group(p)); }
-        boolean audience(Player p) { return !line.grouped() || sameGroup(p); }
         boolean eligible(Player p) {
-            return gestures.canCatch(p) && Gestures.near(p,line.tail()) && line.accepts(line.tail(),p,this::sameGroup);
+            return gestures.canCatch(p) && Gestures.near(p,line.tail()) && line.accepts(line.tail(),p);
         }
         boolean valid() {
             for (Player p:line.members()) {
                 if (!Gestures.available(p) || p.isInsideVehicle() || p.isFlying() || p.isGliding() || p.isSleeping()
-                        || p.getWorld()!=anchor.getWorld() || !audience(p)) return false;
+                        || p.getWorld()!=anchor.getWorld()) return false;
             }
             return ledge.supported(anchor);
         }
@@ -128,14 +123,14 @@ final class Trials {
             if (!eligible(p) || hand.getY()-p.getY()<.75) return false;
             for (Player other:line.members()) if (!p.canSee(other) || !other.canSee(p)) return false;
             if (!ledge.attach(p,line.count()+1)) return false;
-            if (!active() || !gestures.canCatch(p) || !line.join(hand,p,this::sameGroup)) { ledge.release(p); return false; }
+            if (!active() || !gestures.canCatch(p) || !line.join(hand,p)) { ledge.release(p); return false; }
             dropping.remove(p.getUniqueId());
             add(p);
             display();
             return true;
         }
         void catchJump() {
-            if (!config.airGrab || !line.open(line.tail()) || (line.count()>0 && group==null)) return;
+            if (!config.airGrab || !line.open(line.tail())) return;
             var at=ledge.slot(line.count()+1);
             dropping.removeIf(id->{
                 var p=Bukkit.getPlayer(id);
@@ -201,7 +196,7 @@ final class Trials {
                 if (landing==null) return false;
                 reelTick=0;
                 display();
-                fx.scene(CoopWire.Kind.PULL,anchor,lead,Chain.reelTicks(line.lifted()),0,this::audience);
+                fx.scene(CoopWire.Kind.PULL,anchor,lead,Chain.reelTicks(line.lifted()));
             }
             var step=Chain.step(++reelTick,line.lifted());
             if (!ledge.advance(line,step,landing) || !active()) return false;
@@ -213,7 +208,7 @@ final class Trials {
             }
             return true;
         }
-        void display() { view.show(line,ledge.yaw(),this::audience,this::eligible,Trials.this::strong); }
+        void display() { view.show(line,ledge.yaw(),this::eligible,Trials.this::strong); }
         private void release(Player p) {
             ledge.release(p);
             remove(p);
@@ -223,7 +218,7 @@ final class Trials {
             if (!active()) return;
             for (Player p:line.members()) release(p);
             view.clear();
-            if (landing!=null && line.count()>0) fx.scene(CoopWire.Kind.STOP,anchor,line.members().get(1),0,0,this::audience);
+            if (landing!=null && line.count()>0) fx.scene(CoopWire.Kind.STOP,anchor,line.members().get(1),0);
         }
     }
 

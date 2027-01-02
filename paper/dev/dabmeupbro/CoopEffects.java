@@ -97,15 +97,14 @@ final class CoopEffects {
 
     static boolean chainHud(Player p) { return p.getListeningPluginChannels().contains(ChainWire.CHANNEL); }
     // A single snapshot replaces the entire line, including both hands of a middle player.
-    // Remember recipients to explicitly withdraw poses on group changes and detachments.
+    // Remember recipients to explicitly withdraw poses on untracking and detachments.
     final class ChainView {
         private final Set<Player> sent=new HashSet<>();
         private final Map<Player,Player> glowing=new HashMap<>();
         private final int root;
         ChainView(Player anchor) { root=anchor.getEntityId(); }
 
-        void show(Chain<Player> line,float yaw,Predicate<Player> audience,Predicate<Player> eligible,
-                  Predicate<Player> strong) {
+        void show(Chain<Player> line,float yaw,Predicate<Player> eligible,Predicate<Player> strong) {
             if (!plugin.isEnabled()) return;
             var players=line.members();
             var ids=players.stream().map(Player::getEntityId).toList();
@@ -118,7 +117,7 @@ final class CoopEffects {
             var recipients=new LinkedHashSet<>(players);
             recipients.addAll(here.getWorld().getNearbyPlayers(here,32));
             for (var v:recipients) {
-                if (!v.isOnline() || !audience.test(v)) continue;
+                if (!v.isOnline()) continue;
                 int index=players.indexOf(v);
                 if (index<0) {
                     if (v.getLocation().distanceSquared(here)>1024
@@ -204,9 +203,6 @@ final class CoopEffects {
         scene(kind,a,b,duration,0);
     }
     void scene(CoopWire.Kind kind, Player a, Player b, int duration, int power) {
-        scene(kind,a,b,duration,power,viewer -> true);
-    }
-    void scene(CoopWire.Kind kind, Player a, Player b, int duration, int power, Predicate<Player> audience) {
         var packet = new CoopWire(kind, a.getEntityId(), b.getEntityId(), duration, power*70/100);
         if (kind == STOP) {
             Set<UUID> delivered = new HashSet<>();
@@ -214,13 +210,13 @@ final class CoopEffects {
                 if (!center.isOnline()) continue;
                 for (Player viewer : center.getWorld().getNearbyPlayers(center.getLocation(), 32)) {
                     if (viewer.getLocation().distanceSquared(center.getLocation()) > 1024
-                            || !viewer.canSee(center) || !audience.test(viewer)) continue;
+                            || !viewer.canSee(center)) continue;
                     if (delivered.add(viewer.getUniqueId()) && supports(viewer)) send(viewer,packet);
                 }
             }
             for (Player target : List.of(a,b)) {
                 if (target.isOnline() && delivered.add(target.getUniqueId())
-                        && supports(target) && audience.test(target)) send(target,packet);
+                        && supports(target)) send(target,packet);
             }
             return;
         }
@@ -236,7 +232,7 @@ final class CoopEffects {
         }
         var center = a.getLocation();
         for (var viewer : a.getWorld().getNearbyPlayers(center, 32)) {
-            if (viewer.getLocation().distanceSquared(center) > 1024 || !viewer.canSee(a) || !viewer.canSee(b) || !audience.test(viewer)) continue;
+            if (viewer.getLocation().distanceSquared(center) > 1024 || !viewer.canSee(a) || !viewer.canSee(b)) continue;
             if (supports(viewer)) send(viewer, packet);
             else if (kind == DAB_CLAP || kind == DAB_OVERLOAD || kind == PULL) {
                 boolean knockback = kind != PULL;
