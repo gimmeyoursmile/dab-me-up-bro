@@ -73,6 +73,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
             channels.registerOutgoingPluginChannel(this,Compatibility.legacy(channel));
         }
         channels.registerOutgoingPluginChannel(this,ChainWire.CHANNEL);
+        channels.registerOutgoingPluginChannel(this,ParkourWire.CHANNEL);
         if (getConfig().getBoolean("updates.enabled",true)) {
             updates=new ClientUpdates(this);
             channels.registerOutgoingPluginChannel(this,UpdateWire.OFFER);
@@ -146,7 +147,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
             if (Objects.equals(inputTick.put(player.getUniqueId(),tick),tick)) return;
             switch (data[0]) {
                 case TrialWire.USE, TrialWire.GESTURE -> gestures.contextClick(player,data[0]==TrialWire.USE);
-                case TrialWire.TAP -> gestures.trials.tap(player);
+                case TrialWire.TAP -> gestures.tap(player);
                 case TrialWire.CANCEL -> gestures.cancel(player);
             }
             return;
@@ -173,7 +174,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
                 return true;
             }
             if (args.length==1 && args[0].equalsIgnoreCase("cancel")) { gestures.cancel(player); return true; }
-            if (args.length==1 && args[0].equalsIgnoreCase("tap")) { gestures.trials.tap(player); return true; }
+            if (args.length==1 && args[0].equalsIgnoreCase("tap")) { gestures.tap(player); return true; }
             if (args.length==1 && args[0].equalsIgnoreCase("streak")) { gestures.trials.showStreak(player); return true; }
             if (args.length!=0) return false;
             if (!gestures.use(player, null, true)) player.sendActionBar(Component.text("Нужна пустая рука и игрок в прицеле до 4 м"));
@@ -193,6 +194,9 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
                 +" • "+(modded(p)?"метки Xaero":features.compass?"указатель":"без указателя")
                 +" • группа Simple Voice Chat: "+(groups.group(p)!=null?"есть":"нет"),NamedTextColor.AQUA));
         p.sendMessage(Component.text("Пустая рука: /hand • Пинг: /vping • Отмена: /hand cancel"));
+        if (features.shoulders) p.sendMessage(Component.text("ПКМ пустой рукой — на плечи • ")
+                .append(Component.keybind("key.sneak")).append(Component.text(" — встать • прыжок или /hand tap")));
+        if (features.boost) p.sendMessage(Component.text("Буст: присядь на ровном месте и /hand • Друг: /hand по тебе и разбег"));
         p.sendMessage(Component.text("QTE: ").append(hud ? Component.text("кнопка Dab Me Up Bro") : fx.tapKey())
                 .append(Component.text(features.quickKey ? " • /hand quick: "+(quick.contains(p.getUniqueId())?"вкл":"выкл") : "")));
         if (features.pull) p.sendMessage(Component.text("Цепочка: присядь на краю и /hand • Тянут все: ")

@@ -16,15 +16,20 @@ final class Ledge {
     private Ledge(Gestures gestures, Location base, Location first, Vector outward) {
         this.gestures=gestures; this.base=base; this.first=first; this.outward=outward;
     }
-    static Ledge find(Gestures gestures, Player anchor, Player target, int capacity) {
+    // Distinguish level ground from a real lip with an obstructed grip column.
+    static Vector lip(Player anchor,Player target) {
         if (!Gestures.supported(anchor)) return null;
         var base=anchor.getLocation();
         Vector out=target==null ? base.clone().setRotation(base.getYaw(),0).getDirection()
                 : target.getLocation().subtract(base).toVector().setY(0);
-        if (out.lengthSquared()<.15) return null;
+        if (out.lengthSquared()<.15) out=base.clone().setRotation(base.getYaw(),0).getDirection();
         out.normalize();
         var edge=base.clone().add(out.clone().multiply(.85)).subtract(0,.15,0);
         if (!edge.getBlock().isPassable() || !edge.subtract(0,1,0).getBlock().isPassable()) return null;
+        return out;
+    }
+    static Ledge find(Gestures gestures,Player anchor,Vector out,int capacity) {
+        var base=anchor.getLocation();
         // Fit the first grip to the lip and the ground below before anyone jumps. Never move
         // existing links sideways or compress a pair of standing hitboxes when a new one joins.
         Ledge best=null;
@@ -43,7 +48,7 @@ final class Ledge {
     float yaw() { return (float)Math.toDegrees(Math.atan2(-outward.getX(),outward.getZ())); }
     Location slot(int depth) { return depth==0 ? base.clone() : first.clone().subtract(0,(depth-1)*Chain.GAP,0); }
 
-    private static boolean fits(Player p,Location at) {
+    static boolean fits(Player p,Location at) {
         var world=at.getWorld();
         double x=at.getX(), y=at.getY(), z=at.getZ(), r=p.getWidth()/2;
         double height=Math.max(p.getHeight(),r*6); // reserve standing height even when sneaking
@@ -51,7 +56,7 @@ final class Ledge {
                 && world.isChunkLoaded(at.getBlockX()>>4,at.getBlockZ()>>4) && world.getWorldBorder().isInside(at)
                 && !p.wouldCollideUsing(new BoundingBox(x-r,y,z-r,x+r,y+height,z+r));
     }
-    private static boolean clear(Player p,Location from,Location to) {
+    static boolean clear(Player p,Location from,Location to) {
         if (from.getWorld()!=to.getWorld()) return false;
         double distance=from.distance(to);
         if (distance>6) return false;

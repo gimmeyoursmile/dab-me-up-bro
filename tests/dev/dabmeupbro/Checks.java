@@ -14,6 +14,7 @@ class Checks {
         chain();
         grip();
         animation();
+        ParkourChecks.run();
         compatibility();
         upgrade();
         var here = new Point(-19000, UNKNOWN_Y, 12345);

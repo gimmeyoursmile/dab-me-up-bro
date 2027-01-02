@@ -34,6 +34,7 @@ public final class PingClient implements ClientModInitializer {
     private static final Packet.Type<Packet> INPUT = new Packet.Type<>(Identifier.parse(TrialWire.INPUT));
     private static final Packet.Type<Packet> DISPLAY = new Packet.Type<>(Identifier.parse(TrialWire.DISPLAY));
     private static final Packet.Type<Packet> CHAIN = new Packet.Type<>(Identifier.parse(ChainWire.CHANNEL));
+    private static final Packet.Type<Packet> PARKOUR = new Packet.Type<>(Identifier.parse(ParkourWire.CHANNEL));
     private static final Packet.Type<Packet> RELEASE = new Packet.Type<>(Identifier.parse(UpdateWire.OFFER));
     private static final Packet.Type<Packet> DOWNLOAD = new Packet.Type<>(Identifier.parse(UpdateWire.GET));
     private static final Packet.Type<Packet> CHUNK = new Packet.Type<>(Identifier.parse(UpdateWire.DATA));
@@ -55,6 +56,8 @@ public final class PingClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(DISPLAY,(packet,ctx)->TrialHud.receive(ctx.client(),TrialWire.read(packet.data)));
         PayloadTypeRegistry.clientboundPlay().register(CHAIN,Packet.codec(CHAIN));
         ClientPlayNetworking.registerGlobalReceiver(CHAIN,(packet,ctx)->ChainClient.receive(ctx.client(),ChainWire.read(packet.data)));
+        PayloadTypeRegistry.clientboundPlay().register(PARKOUR,Packet.codec(PARKOUR));
+        ClientPlayNetworking.registerGlobalReceiver(PARKOUR,(packet,ctx)->ParkourClient.receive(ctx.client(),ParkourWire.read(packet.data)));
         CoopClient.init();
         PayloadTypeRegistry.clientboundPlay().register(COOP, Packet.codec(COOP));
         ClientPlayNetworking.registerGlobalReceiver(COOP, (packet, context) -> {
@@ -71,13 +74,16 @@ public final class PingClient implements ClientModInitializer {
             } catch (IOException ignored) { reset(); }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> {
-            ClientUpdater.disconnect(); reset(); CoopClient.clear(); ChainClient.clear(); TrialHud.clear();
+            ClientUpdater.disconnect(); reset(); CoopClient.clear(); ChainClient.clear(); ParkourClient.clear(); TrialHud.clear();
+            SceneCamera.reset(mc);
         });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             ClientUpdater.tick();
             TrialHud.tick(mc);
             ChainClient.tick(mc);
+            ParkourClient.tick(mc);
             CoopClient.tick(mc);
+            SceneCamera.tick(mc);
             if (level != mc.level || !frame.enabled() || System.nanoTime() - received > 6_000_000_000L) {
                 if (level != null || frame.enabled()) reset();
             } else if (level != null) {

@@ -80,9 +80,9 @@ final class Trials {
     }
     void clearPlayer(Player p) { end(p); streaks.remove(p.getUniqueId()); }
 
-    boolean open(Player p,Player target) {
+    boolean open(Player p,Player target,org.bukkit.util.Vector outward) {
         int capacity=config.chains ? config.maxLinks : 1;
-        var ledge=Ledge.find(gestures,p,target,capacity);
+        var ledge=Ledge.find(gestures,p,outward,capacity);
         if (ledge==null) return false;
         var h=new Hold(p,ledge,capacity);
         h.add(p);

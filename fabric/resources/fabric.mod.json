@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "dabmeupbro",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "name": "Dab Me Up Bro",
-  "description": "High fives, ledge assists, rescues and shared Xaero waypoints for your Simple Voice Chat group.",
+  "description": "High fives, shoulder rides, running boosts, ledge assists, rescues and shared Xaero waypoints.",
   "breaks": {"voicepings": "*"},
   "environment": "client",
   "entrypoints": {"client": ["dev.dabmeupbro.PingClient"]},

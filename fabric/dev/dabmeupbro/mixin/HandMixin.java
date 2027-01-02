@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.dabmeupbro.ChainClient;
 import dev.dabmeupbro.CoopClient;
+import dev.dabmeupbro.ParkourClient;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
@@ -27,9 +28,10 @@ abstract class HandMixin {
             stack.rotateDegrees(Axis.XP,up ? 21f : -9f);
             return;
         }
-        var pose = CoopClient.pose(state.avatarRenderState.id);
-        if (pose == null) return;
-        float t = pose.reach();
+        var parkour=ParkourClient.pose(state.avatarRenderState);
+        var pose=parkour==null ? CoopClient.pose(state.avatarRenderState.id) : null;
+        if (pose==null && parkour==null) return;
+        float t=parkour!=null ? parkour.reach() : pose.reach();
         stack.translate((arm == HumanoidArm.LEFT ? .23f : -.23f)*t, .17f*t, -.32f*t);
     }
 }

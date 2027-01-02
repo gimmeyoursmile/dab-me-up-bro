@@ -47,11 +47,18 @@ public final class CoopClient {
         });
     }
     static void clear() { world = null; poses.clear(); impacts.clear(); status = null; }
+    static CoopWire.Kind action(int id) {
+        Motion m=poses.get(id);
+        if (m!=null) return m.event.kind();
+        // The rescued player is part of the scene without playing the helper's arm pose.
+        if (status!=null && status.actor()==id && status.progress()>0) return REVIVE;
+        return null;
+    }
     static void tick(Minecraft mc) {
         if (world == null) return;
-        if (mc.level != world || mc.player == null) { clear(); return; }
+        if (mc.level != world || mc.player == null || mc.player.isDeadOrDying()) { clear(); return; }
         long now = System.nanoTime();
-        if (mc.player.isDeadOrDying() || now-received > 2_000_000_000L) status = null;
+        if (now-received > 2_000_000_000L) status = null;
         boolean flush = !canAnimate();
         for (Impact impact : impacts) {
             if ((flush || now >= impact.due()) && impacts.remove(impact)) emitImpact(impact);
@@ -90,11 +97,11 @@ public final class CoopClient {
                     poses.put(event.partner(),m);
                 }
             }
-            case DAB_QTE, DAB_CLAP, DAB_OVERLOAD, SAVED -> {
+            case DAB_QTE, DAB_CLAP, DAB_OVERLOAD, REVIVE, SAVED -> {
                 poses.put(event.actor(), m);
                 poses.put(event.partner(), m);
             }
-            case REACH, REACH_DOWN, REVIVE -> poses.put(event.actor(), m);
+            case REACH, REACH_DOWN -> poses.put(event.actor(), m);
             default -> { return; }
         }
         double x = (a.getX()+b.getX())/2, y = (a.getY()+b.getY())/2+1.35, z = (a.getZ()+b.getZ())/2;
@@ -178,6 +185,7 @@ public final class CoopClient {
         float t = m.phase();
         if (t >= 1f) return null;
         var event = m.event();
+        if (event.kind()==REVIVE && id!=event.actor()) return null;
         var pose = DabAnim.pose(event.kind(), t, event.progress(), id == event.actor());
         if (!wantTurn || !DabAnim.turnsTowardPartner(event.kind()) || world == null) return pose;
         int otherId = id == event.actor() ? event.partner() : event.actor();

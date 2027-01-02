@@ -4,6 +4,7 @@ import dev.dabmeupbro.ChainAnim;
 import dev.dabmeupbro.ChainClient;
 import dev.dabmeupbro.CoopClient;
 import dev.dabmeupbro.DabAnim;
+import dev.dabmeupbro.ParkourClient;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
@@ -33,6 +34,16 @@ abstract class PlayerPoseMixin {
             fixed(model.leftLeg,grip.leftLeg(),0);
             return;
         }
+        var parkour=ParkourClient.pose(state);
+        if (parkour!=null) {
+            if (!state.isUsingItem) {
+                blend(model.rightArm,parkour.rightArm(),parkour.arms());
+                blend(model.leftArm,parkour.leftArm(),parkour.arms());
+            }
+            blend(model.rightLeg,parkour.rightLeg(),parkour.legs());
+            blend(model.leftLeg,parkour.leftLeg(),parkour.legs());
+            return;
+        }
         if (!(model instanceof PlayerModel)) return;
         var pose = CoopClient.pose(state.id);
         if (pose == null) return;
@@ -48,6 +59,12 @@ abstract class PlayerPoseMixin {
         part.setPos(joint.x(),joint.y(),joint.z());
         part.setRotation(joint.xRot(),joint.yRot(),joint.zRot());
         part.yScale=pose.stretch();
+    }
+    private static void blend(ModelPart part,DabAnim.Joint joint,float weight) {
+        part.xRot+=(joint.xRot()-part.xRot)*weight;
+        part.yRot+=(joint.yRot()-part.yRot)*weight;
+        part.zRot+=(joint.zRot()-part.zRot)*weight;
+        part.x+=joint.x()*weight;
     }
     private static void apply(ModelPart part, DabAnim.Joint joint) {
         if (joint.isZero()) return;

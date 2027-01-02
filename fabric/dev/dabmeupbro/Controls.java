@@ -50,16 +50,21 @@ public final class Controls {
             mc.gui.setScreen(new Preferences()); return true;
         }
         if (!on("enabled") || mc.getConnection()==null) return false;
-        if (mc.gui.screen()==null && TrialHud.active()) {
-            if (matches.test(cancel)) { PingClient.intent(TrialWire.CANCEL); return true; }
-            if (matches.test(tap)) { PingClient.intent(TrialWire.TAP); return true; }
+        if (mc.gui.screen()==null) {
+            int id=mc.player.getId();
+            if (matches.test(cancel) && (TrialHud.active() || ParkourClient.canCancel(id)
+                    || CoopClient.action(id)==CoopWire.Kind.REACH)) {
+                PingClient.intent(TrialWire.CANCEL); return true;
+            }
+            // Walking, sprinting and the jump off a shoulder are ordinary Minecraft inputs.
+            if (TrialHud.active() && matches.test(tap)) { PingClient.intent(TrialWire.TAP); return true; }
         }
         return matches.test(use) && PingClient.click(window);
     }
 
     private static final class Preferences extends Screen {
-        private static final String[] names={"enabled","hud","gestures","pings","map","waypoints","animations","sounds","particles","hints","auto-update"};
-        private static final String[] titles={"Мод","HUD","Жест по кнопке","Пинг по кнопке","Клик по карте","Метки Xaero","Анимации","Звуки","Частицы","Подсказки","Автообновление"};
+        private static final String[] names={"enabled","hud","gestures","pings","map","waypoints","animations","auto-camera","sounds","particles","hints","auto-update"};
+        private static final String[] titles={"Мод","HUD","Жест по кнопке","Пинг по кнопке","Клик по карте","Метки Xaero","Анимации","Автокамера","Звуки","Частицы","Подсказки","Автообновление"};
         Preferences() { super(Component.literal("Dab Me Up Bro • Кооператив")); }
         private Component label(int i) { return Component.literal(titles[i]+(on(names[i])?": §aВкл":": §cВыкл")); }
         @Override protected void init() {
@@ -81,7 +86,7 @@ public final class Controls {
             super.extractRenderState(g,x,y,delta);
             g.centeredText(font,getTitle(),width/2,height/2-98,0xff69dafb);
             g.centeredText(font,"Жест: "+useKey()+"    QTE: "+tapKey()+"    Отмена: "+cancelKey(),width/2,height/2-84,0xffdddddd);
-            g.centeredText(font,ClientUpdater.label(),width/2+75,height/2+53,0xff86d9ee);
+            g.centeredText(font,ClientUpdater.label(),width/2,height/2+100,0xff86d9ee);
         }
     }
 }

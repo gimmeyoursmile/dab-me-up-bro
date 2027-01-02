@@ -1,8 +1,8 @@
 name: DabMeUpBro
 prefix: Dab Me Up Bro
-description: Дэбы, подтягивания, спасение и метки для групп Simple Voice Chat.
+description: Дэбы, подсадка, буст, подтягивания, спасение и метки для групп Simple Voice Chat.
 main: dev.dabmeupbro.DabMeUpBro
-version: 3.5.0
+version: 3.6.0
 api-version: '26.3'
 depend: [voicechat]
 commands:

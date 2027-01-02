@@ -4,7 +4,7 @@ import org.bukkit.configuration.file.FileConfiguration;
 import static dev.dabmeupbro.TrialWire.*;
 
 final class Features {
-    final boolean pings, map, dab, pull, rightClick, downed, sos, glow, particles, sounds, animations,
+    final boolean pings, map, dab, pull, shoulders, boost, rightClick, downed, sos, glow, particles, sounds, animations,
             hud, dabQte, pullQte, weight, chains, damage, regen, streak, jokes, enabled;
     final int flags, maxLinks;
     final boolean swapQte, quickKey, compass, legacySos, airGrab, hunger;
@@ -14,6 +14,8 @@ final class Features {
         pings=c.getBoolean("features.pings",true);
         map=pings && c.getBoolean("features.map",true);
         rightClick=c.getBoolean("features.right-click",true);
+        shoulders=rightClick && c.getBoolean("features.shoulders",true);
+        boost=c.getBoolean("features.boost",true);
         dab=c.getBoolean("features.dab",true);
         pull=c.getBoolean("features.pull",true);
         downed=c.getBoolean("features.downed",true);
@@ -40,7 +42,7 @@ final class Features {
         regen=c.getBoolean("dab.regeneration",true);
         streak=c.getBoolean("dab.streak",true);
         jokes=c.getBoolean("dab.death-messages",true);
-        flags=((dab||pull||downed)?HAND:0)|(pings?PING:0)|(map?MAP:0)|(sounds?SOUND:0)|
+        flags=((dab||pull||boost||downed)?HAND:0)|(pings?PING:0)|(map?MAP:0)|(sounds?SOUND:0)|
                 (particles?PARTICLES:0)|(animations?ANIM:0)|(hud?HUD:0)|(damage?DAMAGE:0);
     }
     private static float exhaustion(FileConfiguration c,String key,double fallback) {

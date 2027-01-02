@@ -42,6 +42,59 @@ final class CoopEffects {
         return features.swapQte ? Component.keybind("key.swapOffhand") : Component.text("/hand tap");
     }
 
+    static boolean parkourHud(Player p) { return p.getListeningPluginChannels().contains(ParkourWire.CHANNEL); }
+    /** One persistent link per pair. Refreshes also reach players who arrive after the mount. */
+    final class ParkourView {
+        private final Set<Player> sent=new HashSet<>(), glowing=new HashSet<>();
+        private final Player base;
+        private final int id;
+        ParkourView(Player base) { this.base=base; id=base.getEntityId(); }
+
+        void show(ParkourWire.Kind kind,Player partner) {
+            if (!plugin.isEnabled()) return;
+            boolean launch=kind==ParkourWire.Kind.LAUNCH;
+            int flags=features.flags & (TrialWire.ANIM|TrialWire.HUD|TrialWire.SOUND|TrialWire.PARTICLES);
+            var packet=new ParkourWire(kind,id,partner.getEntityId(),flags).encode();
+            var here=base.getLocation();
+            var visible=new HashSet<Player>();
+            var lit=new HashSet<Player>();
+            for (var v:here.getWorld().getNearbyPlayers(here,32)) {
+                if (v!=base && v!=partner) {
+                    if (!v.canSee(base) || !v.canSee(partner) || v.getLocation().distanceSquared(here)>1024) continue;
+                    if (kind==ParkourWire.Kind.READY && features.glow && Gestures.available(v)
+                            && !v.isInsideVehicle() && Gestures.near(v,base)) {
+                        lit.add(v);
+                        if (glowing.add(v)) glow.show(v,base,true);
+                    }
+                    if (!features.animations && !launch) continue;
+                }
+                if (parkourHud(v)) {
+                    v.sendPluginMessage(plugin,ParkourWire.CHANNEL,packet);
+                    visible.add(v);
+                } else if (launch) {
+                    if (features.sounds) v.playSound(here,Sound.ENTITY_PLAYER_ATTACK_SWEEP,.65f,1.25f);
+                    if (features.particles) v.spawnParticle(Particle.CLOUD,here.clone().add(0,.7,0),5,.17,.12,.17,.04);
+                }
+            }
+            withdraw(visible,lit);
+            sent.addAll(visible);
+        }
+        void clear() { withdraw(Set.of(),Set.of()); }
+        private void withdraw(Set<Player> visible,Set<Player> lit) {
+            glowing.removeIf(v->{
+                if (lit.contains(v)) return false;
+                glow.show(v,base,false);
+                return true;
+            });
+            sent.removeIf(v->{
+                if (visible.contains(v)) return false;
+                if (plugin.isEnabled() && v.isOnline() && parkourHud(v))
+                    v.sendPluginMessage(plugin,ParkourWire.CHANNEL,new ParkourWire(ParkourWire.Kind.CLEAR,id,id,0).encode());
+                return true;
+            });
+        }
+    }
+
     static boolean chainHud(Player p) { return p.getListeningPluginChannels().contains(ChainWire.CHANNEL); }
     // A single snapshot replaces the entire line, including both hands of a middle player.
     // Remember recipients to explicitly withdraw poses on group changes and detachments.

@@ -25,6 +25,10 @@ features:
   pings: true
   map: true
   right-click: true
+  # ПКМ пустой рукой по свободному игроку. При отключении возвращается жест по ПКМ.
+  shoulders: true
+  # Присед + СКМ на ровной земле, ответ СКМ и разбег напарника.
+  boost: true
   dab: true
   pull: true
   downed: true
