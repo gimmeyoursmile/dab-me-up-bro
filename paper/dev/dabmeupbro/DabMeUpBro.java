@@ -27,7 +27,8 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
     private CoopEffects fx;
     private ClientUpdates updates;
     private final Set<UUID> quick=new HashSet<>();
-    Features features;
+    final Features features=new Features();
+    private DabSettings settings;
     private final Map<UUID,Integer> inputTick = new HashMap<>();
     private final Map<UUID, Long> lastPing = new HashMap<>();
     private final Map<UUID, Frame> sent = new HashMap<>();
@@ -48,18 +49,13 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
         saveDefaultConfig();
         getConfig().options().copyDefaults(true);
         saveConfig();
-        features = new Features(getConfig());
-        if (!features.enabled) { getServer().getPluginManager().disablePlugin(this); return; }
-        lifetime = Math.clamp(getConfig().getInt("lifetime-seconds", 15), 1, 300) * 1_000_000_000L;
-        cooldown = Math.clamp(getConfig().getInt("cooldown-ms", 600), 150, 10000) * 1_000_000L;
-        range = Math.clamp(getConfig().getInt("aim-distance", 96), 8, 256);
-        board = new Board(Math.clamp(getConfig().getInt("max-per-player", 3), 1, 10));
-        fallback = getConfig().getBoolean("actionbar-fallback", true);
+        applySettings();
         var service = getServer().getServicesManager().load(BukkitVoicechatService.class);
         if (service == null) throw new IllegalStateException("Simple Voice Chat API unavailable");
         service.registerPlugin(groups);
         fx = new CoopEffects(this);
         gestures = new Gestures(this, groups, fx);
+        settings=new DabSettings(this);
         getServer().getPluginManager().registerEvents(gestures, this);
         getServer().getPluginManager().registerEvents(gestures.downed, this);
         getServer().getPluginManager().registerEvents(this, this);
@@ -74,14 +70,37 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
         }
         channels.registerOutgoingPluginChannel(this,ChainWire.CHANNEL);
         channels.registerOutgoingPluginChannel(this,ParkourWire.CHANNEL);
-        if (getConfig().getBoolean("updates.enabled",true)) {
-            updates=new ClientUpdates(this);
-            channels.registerOutgoingPluginChannel(this,UpdateWire.OFFER);
-            channels.registerOutgoingPluginChannel(this,UpdateWire.DATA);
-            channels.registerIncomingPluginChannel(this,UpdateWire.GET,this);
-        }
+        channels.registerOutgoingPluginChannel(this,UpdateWire.OFFER);
+        channels.registerOutgoingPluginChannel(this,UpdateWire.DATA);
+        channels.registerIncomingPluginChannel(this,UpdateWire.GET,this);
         getServer().getScheduler().runTaskTimer(this, gestures::tick, 1L, 1L);
         getServer().getScheduler().runTaskTimer(this, this::sync, 1L, 3L);
+    }
+
+    void applySettings() {
+        boolean github=features.on(Setting.GITHUB);
+        Object cache=features.value(Setting.CACHE);
+        features.load(getConfig()::get);
+        lifetime=features.integer(Setting.TIME)*1_000_000_000L;
+        cooldown=features.integer(Setting.COOLDOWN)*1_000_000L;
+        range=features.integer(Setting.RANGE);
+        fallback=features.on(Setting.FALLBACK);
+        int limit=features.integer(Setting.COUNT);
+        if (board==null || !features.pings) board=new Board(limit);
+        else board.limit(limit);
+        if (!features.quickKey) quick.clear();
+        if (updates!=null && (!features.on(Setting.UPDATES) || github!=features.on(Setting.GITHUB)
+                || !Objects.equals(cache,features.value(Setting.CACHE)))) {
+            updates.close(); updates=null;
+        }
+        if (updates==null && features.on(Setting.UPDATES)) updates=new ClientUpdates(this);
+        if (gestures==null) return;
+        gestures.refresh();
+        sent.clear();
+        for (var p:getServer().getOnlinePlayers()) {
+            if (!features.compass) fx.compass(p,null);
+            if (channel(p,TrialWire.DISPLAY)!=null) gestures.hello(p);
+        }
     }
 
     private Room room(Player player) {
@@ -137,16 +156,23 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
     private static Point point(Location l) { return new Point(l.getBlockX(), l.getBlockY(), l.getBlockZ()); }
 
     @Override public void onPluginMessageReceived(String channel, Player player, byte[] data) {
+        if (!features.enabled) return;
         if (UpdateWire.GET.equals(channel)) {
             if (updates!=null) updates.request(player,data);
             return;
         }
         if (TrialWire.INPUT.equals(channel) || Compatibility.legacy(TrialWire.INPUT).equals(channel)) {
             if (data.length!=1 || channel(player,TrialWire.DISPLAY)==null) return;
+            // A quick release can arrive in the very same tick as the initial gesture.
+            if (data[0]==TrialWire.RELEASE || data[0]==TrialWire.HOLD) {
+                gestures.hold(player,data[0]==TrialWire.HOLD);
+                return;
+            }
             int tick=Bukkit.getCurrentTick();
             if (Objects.equals(inputTick.put(player.getUniqueId(),tick),tick)) return;
             switch (data[0]) {
                 case TrialWire.USE, TrialWire.GESTURE -> gestures.contextClick(player,data[0]==TrialWire.USE);
+                case TrialWire.STANCE -> gestures.stanceKey(player);
                 case TrialWire.TAP -> gestures.tap(player);
                 case TrialWire.CANCEL -> gestures.cancel(player);
             }
@@ -160,6 +186,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
 
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (!(sender instanceof Player player)) return false;
+        if (!features.enabled) { player.sendActionBar(Component.text("Dab Me Up Bro выключен")); return true; }
         if (cmd.getName().equalsIgnoreCase("vping") && !canPing(player)) {
             player.sendMessage(Component.text("Нет права на метки"));
             return true;
@@ -196,7 +223,8 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
         p.sendMessage(Component.text("Пустая рука: /hand • Пинг: /vping • Отмена: /hand cancel"));
         if (features.shoulders) p.sendMessage(Component.text("ПКМ пустой рукой — на плечи • ")
                 .append(Component.keybind("key.sneak")).append(Component.text(" — встать • прыжок или /hand tap")));
-        if (features.boost) p.sendMessage(Component.text("Буст: присядь на ровном месте и /hand • Друг: /hand по тебе и разбег"));
+        if (features.boost) p.sendMessage(Component.text("Подсадка: присядь на ровном месте и /hand • Друг бежит на тебя спринтом"
+                +(features.catchFalls ? " или падает сверху" : "")));
         p.sendMessage(Component.text("QTE: ").append(hud ? Component.text("кнопка Dab Me Up Bro") : fx.tapKey())
                 .append(Component.text(features.quickKey ? " • /hand quick: "+(quick.contains(p.getUniqueId())?"вкл":"выкл") : "")));
         if (features.pull) p.sendMessage(Component.text("Цепочка: присядь на краю и /hand • Тянут все: ")
@@ -309,6 +337,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
         sent.remove(id);
     }
     @Override public void onDisable() {
+        if (settings!=null) settings.close();
         if (updates!=null) updates.close();
         if (gestures != null) for (Player p : getServer().getOnlinePlayers()) forget(p);
         if (isEnabled() && board != null && getServer().getMessenger().isOutgoingChannelRegistered(this, SYNC)) {

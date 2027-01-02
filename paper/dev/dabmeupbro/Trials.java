@@ -46,6 +46,17 @@ final class Trials {
         abstract void close();
     }
     boolean busy(Player p) { return playing.containsKey(p); }
+    void refresh() {
+        if (!config.streak) streaks.clear();
+        for (var s:new HashSet<>(playing.values())) {
+            if (s instanceof Hold h) {
+                if (!config.pull) { h.close(); continue; }
+                h.line.capacity(config.chains ? config.maxLinks : 1);
+                if (h.mode()==LIFT && !config.pullQte) h.line.finishChallenge();
+                h.display();
+            } else if (!config.dab || !config.dabQte) s.close();
+        }
+    }
     boolean locked(Player p) { return playing.get(p) instanceof Hold; }
     boolean freeHand(Player p) {
         return playing.get(p) instanceof Hold h && h.line.open(p);

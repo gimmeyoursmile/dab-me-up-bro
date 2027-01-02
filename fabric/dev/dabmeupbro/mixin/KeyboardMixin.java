@@ -15,7 +15,10 @@ abstract class KeyboardMixin {
     @Inject(method="keyPress",at=@At("HEAD"),cancellable=true,remap=false)
     private void dabmeupbro$press(long window,int action,KeyEvent event,CallbackInfo ci) {
         if (action==0) {
-            if (dabmeupbro$held.remove(event.key())) ci.cancel();
+            if (dabmeupbro$held.remove(event.key())) {
+                Controls.release(false,event.key());
+                ci.cancel();
+            }
         } else if (dabmeupbro$held.contains(event.key())) ci.cancel();
         else if (action==1 && Controls.keyboard(window,event)) {
             dabmeupbro$held.add(event.key()); ci.cancel();

@@ -19,6 +19,7 @@ final class Shoulders {
 
     Shoulders(Gestures gestures,CoopEffects fx) { this.gestures=gestures; this.fx=fx; }
     boolean busy(Player p) { return below.containsKey(p) || above.containsKey(p); }
+    void clear() { for (var link:List.copyOf(below.values())) link.close(); }
 
     boolean sit(Player rider,Player base) {
         if (!gestures.canStack(rider) || !gestures.canStack(base) || rider.isInsideVehicle()

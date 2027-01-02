@@ -19,6 +19,8 @@ import java.util.function.Predicate;
 
 public final class Controls {
     private static KeyMapping use, tap, cancel, settings;
+    private static boolean tracking,mouseButton;
+    private static int heldCode,heldTicks;
     private static final Properties options=new Properties();
     private static final Path file=FabricLoader.getInstance().getConfigDir().resolve("dabmeupbro.properties");
     static boolean on(String name) { return Boolean.parseBoolean(options.getProperty(name,"true")); }
@@ -37,12 +39,12 @@ public final class Controls {
         cancel=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.dabmeupbro.cancel",InputConstants.Type.KEYBOARD,InputConstants.KEY_X,category));
         settings=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.dabmeupbro.settings",InputConstants.Type.KEYBOARD,InputConstants.KEY_O,category));
     }
-    public static boolean keyboard(long window, KeyEvent key) { return press(window,k->k.matches(key),key.hasAltDown()); }
+    public static boolean keyboard(long window, KeyEvent key) { return press(window,k->k.matches(key),key.hasAltDown(),false,key.key()); }
     public static boolean mouse(long window,MouseButtonInfo key) {
         var event=new MouseButtonEvent(0,0,key);
-        return press(window,k->k.matchesMouse(event),key.hasAltDown());
+        return press(window,k->k.matchesMouse(event),key.hasAltDown(),true,key.button());
     }
-    private static boolean press(long window,Predicate<KeyMapping> matches,boolean alt) {
+    private static boolean press(long window,Predicate<KeyMapping> matches,boolean alt,boolean mouse,int code) {
         if (use==null || alt) return false;
         var mc=Minecraft.getInstance();
         if (mc.player==null || mc.level==null || mc.getWindow().handle()!=window || !mc.isWindowActive() || mc.gui.overlay()!=null) return false;
@@ -54,12 +56,36 @@ public final class Controls {
             int id=mc.player.getId();
             if (matches.test(cancel) && (TrialHud.active() || ParkourClient.canCancel(id)
                     || CoopClient.action(id)==CoopWire.Kind.REACH)) {
+                tracking=false;
                 PingClient.intent(TrialWire.CANCEL); return true;
             }
             // Walking, sprinting and the jump off a shoulder are ordinary Minecraft inputs.
             if (TrialHud.active() && matches.test(tap)) { PingClient.intent(TrialWire.TAP); return true; }
         }
-        return matches.test(use) && PingClient.click(window);
+        if (!matches.test(use)) return false;
+        boolean stance=mc.gui.screen()==null && mc.player.isShiftKeyDown() && on("gestures")
+                && TrialHud.connected() && TrialHud.allowed(TrialWire.HOLD_INPUT);
+        if (!PingClient.click(window,stance)) return false;
+        if (stance) { tracking=true; mouseButton=mouse; heldCode=code; heldTicks=0; }
+        return true;
+    }
+    public static void release(boolean mouse,int code) {
+        if (!tracking || mouseButton!=mouse || heldCode!=code) return;
+        tracking=false;
+        if (Minecraft.getInstance().getConnection()!=null && TrialHud.connected()) PingClient.intent(TrialWire.RELEASE);
+    }
+    static void disconnect() { tracking=false; }
+    static void tick(Minecraft mc) {
+        if (!tracking) return;
+        if (mc.player==null || mc.player.isDeadOrDying() || !mc.player.isShiftKeyDown() || !mc.isWindowActive()
+                || mc.gui.screen()!=null || mc.gui.overlay()!=null || !mc.mouseHandler.isMouseGrabbed()
+                || !on("enabled") || !on("gestures") || !TrialHud.connected() || !TrialHud.allowed(TrialWire.HOLD_INPUT)
+                || heldTicks>20 && !ParkourClient.ready(mc.player.getId())) {
+            release(mouseButton,heldCode);
+            return;
+        }
+        // The press already arms a single use. Only sustained input renews a series.
+        if (++heldTicks%4==0) PingClient.intent(TrialWire.HOLD);
     }
 
     private static final class Preferences extends Screen {

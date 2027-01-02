@@ -8,8 +8,10 @@ final class ParkourChecks {
     static void run() {
         tower();
         sprint();
+        stance();
+        settings();
         camera();
-        System.out.println("OK: shoulder towers, continuous holds, run-up direction and height, camera transitions and manual override");
+        System.out.println("OK: shoulders, single/repeat boosts, catch geometry, live height settings, camera and manual override");
     }
     private static void tower() {
         var above=new HashMap<Integer,Integer>();
@@ -52,27 +54,95 @@ final class ParkourChecks {
         return y;
     }
     private static void sprint() {
+        var config=new Features();
+        config.load(key->null);
         var runner=new ParkourRules.RunUp(0,0);
-        for (int i=1;i<=8;i++) assert runner.step(.25*i,0,2,0,false)==null : "walking";
-        for (int i=1;i<=8;i++) assert runner.step(2+.25*i,0,2,0,true)==null : "running away";
-        assert runner.step(4,0,4.5,0,true)==null : "helper moved";
-        assert runner.step(4,.25,4.5,0,true)==null : "running past";
+        for (int i=1;i<=8;i++) assert runner.step(.25*i,0,2,0,false,config)==null : "walking";
+        for (int i=1;i<=8;i++) assert runner.step(2+.25*i,0,2,0,true,config)==null : "running away";
+        assert runner.step(4,0,4.5,0,true,config)==null : "helper moved";
+        assert runner.step(4,.25,4.5,0,true,config)==null : "running past";
         var nearby=new ParkourRules.RunUp(1.4,0);
-        assert nearby.step(1.15,0,0,0,true)==null;
-        var shortRun=nearby.step(.9,0,0,0,true);
+        assert nearby.step(1.15,0,0,0,true,config)==null;
+        var shortRun=nearby.step(.9,0,0,0,true,config);
         assert shortRun!=null && apex(shortRun.y())>2 && apex(shortRun.y())<3;
+        nearby.served();
+        for (double x:new double[]{.66,.43,.20,.44,.68}) assert nearby.step(x,0,0,0,true,config)==null : "second kick without leaving";
+        nearby.step(1.65,0,0,0,true,config);
+        assert nearby.step(.95,0,0,0,true,config)!=null : "new run after leaving";
         for (double angle:new double[]{0,.6,Math.PI,-2.5}) {
             double dx=.27*Math.cos(angle), dz=.27*Math.sin(angle);
             var run=new ParkourRules.RunUp(12*dx,12*dz);
-            for (int i=11;i>=4;i--) assert run.step(i*dx,i*dz,0,0,true)==null : "out of contact";
-            var kick=run.step(3*dx,3*dz,0,0,true);
-            assert kick!=null && Math.abs(kick.x()+dx)<1e-7 && Math.abs(kick.z()+dz)<1e-7;
+            for (int i=11;i>=4;i--) assert run.step(i*dx,i*dz,0,0,true,config)==null : "out of contact";
+            var kick=run.step(3*dx,3*dz,0,0,true,config);
+            assert kick!=null && Math.abs(kick.x()+.34*Math.cos(angle))<1e-7 && Math.abs(kick.z()+.34*Math.sin(angle))<1e-7;
             assert apex(kick.y())>3 && apex(kick.y())<3.2 : "clear a three-block wall";
+        }
+        for (double height:new double[]{1,3,5.5,12,32}) {
+            var run=new ParkourRules.RunUp(3,0);
+            for (int i=11;i>4;i--) assert run.step(i*.25,0,0,0,true,config)==null;
+            config.load(k->k.equals("boost.height") ? height : null);
+            double result=apex(run.step(1,0,0,0,true,config).y());
+            assert result>height && result<height+.2 : "new setting must apply mid-run";
         }
         var wind=new ParkourAnim.Clip(RUN,20,10);
         var push=new ParkourAnim.Clip(LAUNCH,30,4);
         assert ParkourAnim.helper(push).rightArm().xRot()<ParkourAnim.helper(wind).rightArm().xRot()-1;
         assert ParkourAnim.runner(push).rightLeg().xRot()<- .5f;
+        var absorb=new ParkourAnim.Clip(CATCH,27,3);
+        assert ParkourAnim.helper(absorb).lift()<-.2 && ParkourAnim.runner(absorb).lift()<0;
+    }
+    private static void stance() {
+        var tap=new ParkourRules.Stance(true,1);
+        tap.release();
+        assert tap.live(9000,false) && tap.ready();
+        tap.serve();
+        assert !tap.live(9001,false) && !tap.ready();
+        var held=new ParkourRules.Stance(true,5);
+        held.serve();
+        assert held.live(6,true) && !held.ready();
+        for (int i=9;i<=89;i+=4) {
+            held.pulse(i);
+            assert held.live(i,true) && held.ready();
+            held.serve();
+        }
+        assert !held.live(90,false) : "letting go of Shift ends the series";
+        var lost=new ParkourRules.Stance(true,1);
+        lost.pulse(4);
+        assert !lost.live(20,true) : "lost release packet";
+        var mouse=new ParkourRules.Stance(true,0);
+        mouse.pulse(4); mouse.release();
+        assert !mouse.live(5,true);
+        var vanilla=new ParkourRules.Stance(false,0);
+        vanilla.pulse(4); vanilla.serve();
+        assert !vanilla.live(5,true);
+        assert ParkourRules.crossesHands(.3,4,.1,.45,.01,.35,7,1) : "fast descent";
+        assert !ParkourRules.crossesHands(0,1.25,0,0,1.16,0,.04,1) : "ordinary jump";
+        assert !ParkourRules.crossesHands(0,.8,0,0,1.5,0,3,1) : "ascending";
+        assert !ParkourRules.crossesHands(.9,3,.8,.9,.1,.8,4,1) : "near miss";
+        assert ParkourRules.crossesHands(.9,3,.8,.9,.1,.8,4,1.3);
+    }
+    private static void settings() {
+        var keys=new HashSet<String>();
+        for (var s:Setting.values()) {
+            assert keys.add(s.key) && Setting.find(s.key)==s;
+            assert s.parse("reset").equals(s.initial);
+            if (!s.toggle()) {
+                assert s.adjust(s.initial,-100000).equals(s.parse(Setting.number(s.min)));
+                assert s.adjust(s.initial,100000).equals(s.parse(Setting.number(s.max)));
+            }
+        }
+        assert Setting.HEIGHT.parse("5,5").equals(5.5);
+        assert Setting.REPEAT.parse("off").equals(false);
+        for (var bad:List.of("-1","NaN","33","Infinity","oops")) {
+            try { Setting.HEIGHT.parse(bad); throw new AssertionError(bad); } catch (IllegalArgumentException expected) {}
+        }
+        var f=new Features();
+        f.load(Map.of("features.boost",false,"features.downed",false)::get);
+        assert !f.boost && !f.repeat && !f.catchFalls && !f.sos && f.pings;
+        f.load(Map.of("enabled",false)::get);
+        assert f.flags==0 && !f.downed && !f.shoulders;
+        f.load(k->null);
+        assert f.repeat && f.catchFalls && f.height==3 && f.sos && f.downed;
     }
 
     private static void camera() {

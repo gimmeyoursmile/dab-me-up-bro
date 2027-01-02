@@ -2,10 +2,14 @@ name: DabMeUpBro
 prefix: Dab Me Up Bro
 description: Дэбы, подсадка, буст, подтягивания, спасение и метки для групп Simple Voice Chat.
 main: dev.dabmeupbro.DabMeUpBro
-version: 3.6.0
+version: 3.7.0
 api-version: '26.3'
 depend: [voicechat]
 commands:
+  dabset:
+    description: Настроить Dab Me Up Bro без перезапуска
+    usage: /dabset [reload|параметр [значение|reset]]
+    permission: dabmeupbro.admin
   hand:
     description: Протянуть руку игроку в прицеле или принять помощь
     usage: /hand [cancel|tap|streak|quick|info]
@@ -14,5 +18,8 @@ commands:
     usage: /vping [clear]
     permission: dabmeupbro.use
 permissions:
+  dabmeupbro.admin:
+    description: Изменение настроек сервера через /dabset
+    default: op
   dabmeupbro.use:
     default: true

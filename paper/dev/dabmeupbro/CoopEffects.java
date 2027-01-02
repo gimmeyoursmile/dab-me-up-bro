@@ -17,7 +17,7 @@ final class CoopEffects {
     CoopEffects(DabMeUpBro plugin) {
         this.plugin = plugin;
         features=plugin.features;
-        glow = new PrivateGlow(plugin.getLogger(),features.glow);
+        glow = new PrivateGlow(plugin.getLogger());
     }
     static boolean supports(Player p) { return DabMeUpBro.channel(p,CoopWire.CHANNEL)!=null; }
     void meter(Player p, int mode, int ticks, int value, int goal, int extra, String text) {
@@ -52,7 +52,7 @@ final class CoopEffects {
 
         void show(ParkourWire.Kind kind,Player partner) {
             if (!plugin.isEnabled()) return;
-            boolean launch=kind==ParkourWire.Kind.LAUNCH;
+            boolean launch=kind==ParkourWire.Kind.LAUNCH, caught=kind==ParkourWire.Kind.CATCH;
             int flags=features.flags & (TrialWire.ANIM|TrialWire.HUD|TrialWire.SOUND|TrialWire.PARTICLES);
             var packet=new ParkourWire(kind,id,partner.getEntityId(),flags).encode();
             var here=base.getLocation();
@@ -66,13 +66,13 @@ final class CoopEffects {
                         lit.add(v);
                         if (glowing.add(v)) glow.show(v,base,true);
                     }
-                    if (!features.animations && !launch) continue;
+                    if (!features.animations && !launch && !caught) continue;
                 }
                 if (parkourHud(v)) {
                     v.sendPluginMessage(plugin,ParkourWire.CHANNEL,packet);
                     visible.add(v);
-                } else if (launch) {
-                    if (features.sounds) v.playSound(here,Sound.ENTITY_PLAYER_ATTACK_SWEEP,.65f,1.25f);
+                } else if (launch || caught) {
+                    if (features.sounds) v.playSound(here,caught ? Sound.BLOCK_WOOL_FALL : Sound.ENTITY_PLAYER_ATTACK_SWEEP,.65f,caught ? .85f : 1.25f);
                     if (features.particles) v.spawnParticle(Particle.CLOUD,here.clone().add(0,.7,0),5,.17,.12,.17,.04);
                 }
             }

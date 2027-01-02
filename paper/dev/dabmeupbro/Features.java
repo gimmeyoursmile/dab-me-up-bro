@@ -1,52 +1,44 @@
 package dev.dabmeupbro;
 
-import org.bukkit.configuration.file.FileConfiguration;
-import static dev.dabmeupbro.TrialWire.*;
+import java.util.EnumMap;
+import java.util.function.Function;
+import static dev.dabmeupbro.Setting.*;
 
+/** All gameplay components share this object. Reloaded synchronously on the server thread. */
 final class Features {
-    final boolean pings, map, dab, pull, shoulders, boost, rightClick, downed, sos, glow, particles, sounds, animations,
+    private final EnumMap<Setting,Object> values=new EnumMap<>(Setting.class);
+    boolean pings, map, dab, pull, shoulders, boost, rightClick, downed, sos, glow, particles, sounds, animations,
             hud, dabQte, pullQte, weight, chains, damage, regen, streak, jokes, enabled;
-    final int flags, maxLinks;
-    final boolean swapQte, quickKey, compass, legacySos, airGrab, hunger;
-    final float hangExhaustion, liftExhaustion;
-    Features(FileConfiguration c) {
-        enabled=c.getBoolean("enabled",true);
-        pings=c.getBoolean("features.pings",true);
-        map=pings && c.getBoolean("features.map",true);
-        rightClick=c.getBoolean("features.right-click",true);
-        shoulders=rightClick && c.getBoolean("features.shoulders",true);
-        boost=c.getBoolean("features.boost",true);
-        dab=c.getBoolean("features.dab",true);
-        pull=c.getBoolean("features.pull",true);
-        downed=c.getBoolean("features.downed",true);
-        sos=downed && c.getBoolean("features.sos",true);
-        glow=c.getBoolean("features.glow",true);
-        particles=c.getBoolean("features.particles",true);
-        sounds=c.getBoolean("features.sounds",true);
-        animations=c.getBoolean("features.animations",true);
-        hud=c.getBoolean("features.hud",true);
-        swapQte=c.getBoolean("compatibility.swap-qte",true);
-        quickKey=c.getBoolean("compatibility.quick-key",true);
-        compass=hud && c.getBoolean("compatibility.compass",true);
-        legacySos=c.getBoolean("compatibility.legacy-sos",true);
-        dabQte=c.getBoolean("dab.qte",true);
-        pullQte=c.getBoolean("pull.qte",true);
-        weight=c.getBoolean("pull.weight",true);
-        chains=pull && c.getBoolean("pull.chains",true);
-        maxLinks=Math.clamp(c.getInt("pull.max-hanging",3),1,5);
-        airGrab=c.getBoolean("pull.air-grab",true);
-        hunger=c.getBoolean("pull.hunger",true);
-        hangExhaustion=exhaustion(c,"pull.hang-exhaustion",.12);
-        liftExhaustion=exhaustion(c,"pull.lift-exhaustion",.6);
-        damage=c.getBoolean("dab.damage",true);
-        regen=c.getBoolean("dab.regeneration",true);
-        streak=c.getBoolean("dab.streak",true);
-        jokes=c.getBoolean("dab.death-messages",true);
-        flags=((dab||pull||boost||downed)?HAND:0)|(pings?PING:0)|(map?MAP:0)|(sounds?SOUND:0)|
-                (particles?PARTICLES:0)|(animations?ANIM:0)|(hud?HUD:0)|(damage?DAMAGE:0);
-    }
-    private static float exhaustion(FileConfiguration c,String key,double fallback) {
-        double value=c.getDouble(key,fallback);
-        return (float)(Double.isFinite(value) ? Math.clamp(value,0,4) : fallback);
+    int flags, maxLinks;
+    boolean swapQte, quickKey, compass, legacySos, airGrab, hunger;
+    float hangExhaustion, liftExhaustion;
+    boolean repeat, catchFalls;
+    double height,horizontal,radius,catchRadius,recoil;
+
+    Object value(Setting key) { return values.get(key); }
+    boolean on(Setting key) { return enabled && (boolean)value(key); }
+    int integer(Setting key) { return (int)value(key); }
+    private double decimal(Setting key) { return (double)value(key); }
+
+    void load(Function<String,Object> source) {
+        for (var key:Setting.values()) values.put(key,key.fromConfig(source.apply(key.key)));
+        enabled=(boolean)value(ENABLED);
+        pings=on(PINGS); map=pings && on(MAP);
+        rightClick=on(RIGHT_CLICK); shoulders=rightClick && on(SHOULDERS);
+        boost=on(BOOST); repeat=boost && on(REPEAT); catchFalls=boost && on(CATCH);
+        height=decimal(HEIGHT); horizontal=decimal(FORWARD); radius=decimal(RADIUS);
+        catchRadius=decimal(CATCH_RADIUS); recoil=decimal(RECOIL);
+        dab=on(DAB); pull=on(PULL);
+        downed=on(DOWNED); sos=downed && on(SOS);
+        glow=on(GLOW); particles=on(PARTICLES); sounds=on(SOUNDS); animations=on(ANIM);
+        hud=on(HUD); swapQte=on(SWAP); quickKey=on(QUICK);
+        compass=hud && on(COMPASS); legacySos=on(LEGACY);
+        dabQte=on(DAB_QTE); pullQte=on(LIFT_QTE); weight=on(WEIGHT);
+        chains=pull && on(CHAINS); maxLinks=integer(LINKS); airGrab=on(GRAB); hunger=on(HUNGER);
+        hangExhaustion=(float)decimal(HANG_COST); liftExhaustion=(float)decimal(LIFT_COST);
+        damage=on(DAMAGE); regen=on(REGEN); streak=on(STREAK); jokes=on(JOKES);
+        flags=((dab||pull||boost||downed)?TrialWire.HAND:0)|(pings?TrialWire.PING:0)|(map?TrialWire.MAP:0)
+                |(sounds?TrialWire.SOUND:0)|(particles?TrialWire.PARTICLES:0)|(animations?TrialWire.ANIM:0)
+                |(hud?TrialWire.HUD:0)|(damage?TrialWire.DAMAGE:0)|(repeat?TrialWire.HOLD_INPUT:0);
     }
 }

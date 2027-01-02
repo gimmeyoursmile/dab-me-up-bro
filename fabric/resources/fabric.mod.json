@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "dabmeupbro",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "name": "Dab Me Up Bro",
   "description": "High fives, shoulder rides, running boosts, ledge assists, rescues and shared Xaero waypoints.",
   "breaks": {"voicepings": "*"},

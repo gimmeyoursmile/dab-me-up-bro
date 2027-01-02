@@ -14,7 +14,7 @@ final class PrivateGlow {
     private Object flags;
     private boolean unavailable;
 
-    PrivateGlow(Logger log, boolean enabled) { this.log = log; unavailable=!enabled; }
+    PrivateGlow(Logger log) { this.log = log; }
 
     private void bind(Player player) throws ReflectiveOperationException {
         Class<?> entity = Class.forName("net.minecraft.world.entity.Entity");

@@ -6,7 +6,8 @@ import static dev.dabmeupbro.TrialWire.*;
 /** Server -> client. Each carrier owns one link, so a tower needs no size or depth field. */
 public record ParkourWire(Kind kind, int base, int partner, int flags) {
     public static final String CHANNEL="dabmeupbro:parkour_v1";
-    public enum Kind { SEAT, STAND, READY, RUN, LAUNCH, CLEAR }
+    public enum Kind { SEAT, STAND, READY, RUN, LAUNCH, CLEAR, CATCH }
+    public boolean impact() { return kind==Kind.LAUNCH || kind==Kind.CATCH; }
     public boolean has(int flag) { return (flags&flag)!=0; }
     public boolean shoulders() { return kind==Kind.SEAT || kind==Kind.STAND; }
 

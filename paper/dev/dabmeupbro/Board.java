@@ -9,10 +9,19 @@ final class Board {
     record Room(UUID group, UUID world) {}
     record Ping(Room room, UUID owner, UUID target, long expires, Mark mark) {}
     private final List<Ping> active = new ArrayList<>();
-    private final int perOwner;
+    private int perOwner;
     private int serial;
 
     Board(int perOwner) { this.perOwner = perOwner; }
+
+    void limit(int limit) {
+        if (limit>=perOwner) { perOwner=limit; return; }
+        perOwner=limit;
+        var kept=new HashMap<UUID,Integer>();
+        for (var it=active.listIterator(active.size());it.hasPrevious();) {
+            if (kept.merge(it.previous().owner,1,Integer::sum)>limit) it.remove();
+        }
+    }
 
     Ping add(Room room, UUID owner, UUID target, long expires, Point point, String author, String mob) {
         int mine = 0, total = 0;

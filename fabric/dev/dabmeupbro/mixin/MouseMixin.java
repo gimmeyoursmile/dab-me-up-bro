@@ -17,6 +17,9 @@ abstract class MouseMixin {
     private void dabmeupbro$click(long window, MouseButtonInfo button, int action, CallbackInfo ci) {
         if (action==1 && Controls.mouse(window,button)) {
             dabmeupbro$pressed.add(button.button()); ci.cancel();
-        } else if (action==0 && dabmeupbro$pressed.remove(button.button())) ci.cancel();
+        } else if (action==0 && dabmeupbro$pressed.remove(button.button())) {
+            Controls.release(true,button.button());
+            ci.cancel();
+        }
     }
 }

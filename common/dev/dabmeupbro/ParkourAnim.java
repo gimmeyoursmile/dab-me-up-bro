@@ -35,6 +35,7 @@ public final class ParkourAnim {
     }
 
     public static Pose helper(Clip clip) {
+        if (clip.kind()==CATCH) return catchFall(clip,true);
         float t=clip.kind()==LAUNCH ? clip.elapsed() : 0;
         float push=ramp(t,0,3.5f);
         float weight=clip.enter()*(1-ramp(t,5,THROW_TICKS));
@@ -47,11 +48,28 @@ public final class ParkourAnim {
                 weight,weight,arm,arm.mirror(),front,back);
     }
     public static Pose runner(Clip clip) {
+        if (clip.kind()==CATCH) return catchFall(clip,false);
         float t=clip.elapsed();
         float weight=1-ramp(t,5,THROW_TICKS);
         float leap=ramp(t,0,5);
         return new Pose((11-17*leap)*weight,0,0,.38f*weight,weight,weight,
                 limb(-1.22f-1.25f*leap,0,.25f,0),limb(.84f-.76f*leap,0,-.46f,0),
                 limb(-1.32f+.65f*leap,.15f,.10f,0),limb(.48f-.37f*leap,-.15f,-.08f,0));
+    }
+
+    private static Pose catchFall(Clip clip,boolean helper) {
+        float t=clip.elapsed();
+        float bend=ramp(t,0,3)*(1-ramp(t,4,11));
+        float weight=1-ramp(t,6,THROW_TICKS);
+        if (helper) {
+            // Open above the shoulders, absorb the load and draw the arms in to the chest.
+            var arm=limb(-2.58f+1.39f*bend,-.31f*bend,.31f-.47f*bend,0);
+            var knee=limb(-.2f-.55f*bend,.06f,.19f,-.4f);
+            return new Pose((-6+26*bend)*weight,-.24f*bend,-.06f*bend,.72f*weight,
+                    weight,weight,arm,arm.mirror(),knee,limb(.34f+.4f*bend,0,-.2f,.45f));
+        }
+        var arm=limb(-.87f-.43f*bend,.17f,.76f-.22f*bend,0);
+        var leg=limb(-.21f-.62f*bend,.08f,.16f,-.34f);
+        return new Pose(18*bend,-.12f*bend,0,.32f*weight,weight,weight,arm,arm.mirror(),leg,leg.mirror());
     }
 }

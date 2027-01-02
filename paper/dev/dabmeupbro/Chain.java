@@ -48,6 +48,9 @@ final class Chain<T> {
         tension=qte ? 300 : 1000;
         mode=qte ? LIFT : REEL;
     }
+    void finishChallenge() {
+        if (mode==LIFT) { tension=1000; mode=REEL; }
+    }
     // The shared per-player TapGate has already filtered duplicates from all input sources.
     void tap(T p, int tick) {
         if (mode!=LIFT || !members.contains(p)) return;

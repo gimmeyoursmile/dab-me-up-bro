@@ -74,11 +74,12 @@ public final class PingClient implements ClientModInitializer {
             } catch (IOException ignored) { reset(); }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> {
-            ClientUpdater.disconnect(); reset(); CoopClient.clear(); ChainClient.clear(); ParkourClient.clear(); TrialHud.clear();
+            ClientUpdater.disconnect(); Controls.disconnect(); reset(); CoopClient.clear(); ChainClient.clear(); ParkourClient.clear(); TrialHud.clear();
             SceneCamera.reset(mc);
         });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             ClientUpdater.tick();
+            Controls.tick(mc);
             TrialHud.tick(mc);
             ChainClient.tick(mc);
             ParkourClient.tick(mc);
@@ -100,7 +101,7 @@ public final class PingClient implements ClientModInitializer {
     }
 
     static void intent(byte action) { ClientPlayNetworking.send(new Packet(INPUT,new byte[]{action})); }
-    static boolean click(long window) {
+    static boolean click(long window,boolean stance) {
         if (!frame.enabled() && !TrialHud.connected()) return false;
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.getConnection() == null
@@ -120,7 +121,7 @@ public final class PingClient implements ClientModInitializer {
             boolean sneak=mc.player.isShiftKeyDown();
             boolean ping=!sneak && frame.enabled() && Controls.on("pings") && TrialHud.allowed(TrialWire.PING);
             if (TrialHud.connected() && Controls.on("gestures") && TrialHud.allowed(TrialWire.HAND)) {
-                intent(ping?TrialWire.USE:TrialWire.GESTURE); return true;
+                intent(stance ? TrialWire.STANCE : ping ? TrialWire.USE : TrialWire.GESTURE); return true;
             }
             if (!ping) return false;
         }

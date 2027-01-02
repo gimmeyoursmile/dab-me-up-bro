@@ -22,9 +22,8 @@ final class ClientUpdates implements AutoCloseable {
     }
     ClientUpdates(DabMeUpBro plugin) {
         this.plugin=plugin;
-        var config=plugin.getConfig();
-        ttl=TimeUnit.MINUTES.toNanos(Math.clamp(config.getInt("updates.cache-minutes",5),1,1440));
-        releases=new ClientReleases(plugin.getLogger(),config.getBoolean("updates.github",true));
+        ttl=TimeUnit.MINUTES.toNanos(plugin.features.integer(Setting.CACHE));
+        releases=new ClientReleases(plugin.getLogger(),plugin.features.on(Setting.GITHUB));
     }
     void sync(Player p) {
         UUID id=p.getUniqueId();

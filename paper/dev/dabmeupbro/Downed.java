@@ -52,6 +52,13 @@ final class Downed implements Listener {
 
     boolean down(Player p) { return fallen.containsKey(p.getUniqueId()); }
     boolean helping(Player p) { return rescuers.containsKey(p.getUniqueId()); }
+    void refresh() {
+        for (var f:List.copyOf(fallen.values())) {
+            if (!fx.features.downed) { remove(f); continue; }
+            if (!fx.features.sos) f.beacon.remove();
+            if (f.helper!=null) fx.glow.show(f.p,f.helper,fx.features.glow);
+        }
+    }
     private boolean alive(Player p) {
         return Gestures.available(p) && !down(p) && p.getGameMode() != GameMode.CREATIVE;
     }
@@ -118,7 +125,7 @@ final class Downed implements Listener {
         if (f == null || f.helper != null || helping(helper) || !valid(helper, f)) return false;
         f.helper = helper;
         rescuers.put(helper.getUniqueId(), f);
-        fx.glow.show(target, helper, true);
+        if (fx.features.glow) fx.glow.show(target, helper, true);
         fx.scene(REVIVE, helper, target, 70);
         return true;
     }
@@ -169,7 +176,7 @@ final class Downed implements Listener {
             fx.status(p, BLEED, c.left, c.progress, "Нок • " + ((c.left+19)/20) + " с" + (f.helper == null ? "" : " • " + progress));
             if (f.helper != null) {
                 fx.status(f.helper, HELPING, c.left, c.progress, progress + " • " + p.getName());
-                fx.glow.show(p, f.helper, true);
+                if (fx.features.glow) fx.glow.show(p, f.helper, true);
                 if (fx.features.particles) f.helper.spawnParticle(Particle.HEART, p.getLocation().add(0, .8, 0), 1, .2, .05, .2, 0);
             }
         }
