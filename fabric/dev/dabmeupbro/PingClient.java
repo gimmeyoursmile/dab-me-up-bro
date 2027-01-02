@@ -34,12 +34,22 @@ public final class PingClient implements ClientModInitializer {
     private static final Packet.Type<Packet> INPUT = new Packet.Type<>(Identifier.parse(TrialWire.INPUT));
     private static final Packet.Type<Packet> DISPLAY = new Packet.Type<>(Identifier.parse(TrialWire.DISPLAY));
     private static final Packet.Type<Packet> CHAIN = new Packet.Type<>(Identifier.parse(ChainWire.CHANNEL));
+    private static final Packet.Type<Packet> RELEASE = new Packet.Type<>(Identifier.parse(UpdateWire.OFFER));
+    private static final Packet.Type<Packet> DOWNLOAD = new Packet.Type<>(Identifier.parse(UpdateWire.GET));
+    private static final Packet.Type<Packet> CHUNK = new Packet.Type<>(Identifier.parse(UpdateWire.DATA));
     private static ClientLevel level;
     private static Frame frame = Frame.OFF;
     private static long received;
 
     @Override public void onInitializeClient() {
         Controls.init();
+        ClientUpdater.init();
+        PayloadTypeRegistry.serverboundPlay().register(DOWNLOAD,Packet.codec(DOWNLOAD));
+        PayloadTypeRegistry.clientboundPlay().register(RELEASE,Packet.codec(RELEASE));
+        PayloadTypeRegistry.clientboundPlay().register(CHUNK,Packet.codec(CHUNK));
+        ClientPlayNetworking.registerGlobalReceiver(RELEASE,(packet,ctx)->ClientUpdater.offer(ctx.client(),packet.data,
+                hash->ClientPlayNetworking.send(new Packet(DOWNLOAD,hash))));
+        ClientPlayNetworking.registerGlobalReceiver(CHUNK,(packet,ctx)->ClientUpdater.chunk(packet.data));
         PayloadTypeRegistry.serverboundPlay().register(INPUT,Packet.codec(INPUT));
         PayloadTypeRegistry.clientboundPlay().register(DISPLAY,Packet.codec(DISPLAY));
         ClientPlayNetworking.registerGlobalReceiver(DISPLAY,(packet,ctx)->TrialHud.receive(ctx.client(),TrialWire.read(packet.data)));
@@ -60,8 +70,11 @@ public final class PingClient implements ClientModInitializer {
                 received = System.nanoTime();
             } catch (IOException ignored) { reset(); }
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> { reset(); CoopClient.clear(); ChainClient.clear(); TrialHud.clear(); });
+        ClientPlayConnectionEvents.DISCONNECT.register((connection, mc) -> {
+            ClientUpdater.disconnect(); reset(); CoopClient.clear(); ChainClient.clear(); TrialHud.clear();
+        });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            ClientUpdater.tick();
             TrialHud.tick(mc);
             ChainClient.tick(mc);
             CoopClient.tick(mc);

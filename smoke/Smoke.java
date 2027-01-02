@@ -1,6 +1,7 @@
 import net.fabricmc.loader.impl.launch.knot.Knot;
 import net.fabricmc.api.EnvType;
 import java.util.Arrays;
+import java.nio.file.*;
 
 class Smoke {
     public static void main(String[] args) throws Exception {
@@ -37,5 +38,19 @@ class Smoke {
             if (!names.contains("key.dabmeupbro."+name)) throw new AssertionError(name);
         System.out.println("OK: four Dab Me Up Bro key bindings registered");
         System.out.println("OK: Fabric entrypoint, HUD and networking registration");
+        if (args.length==2) {
+            // Verify a real publisher-signed release and let the normal JVM shutdown hook install
+            // it into the isolated profile. No network, no player or active game directory needed.
+            var wire=cl.loadClass("dev.dabmeupbro.UpdateWire");
+            var info=wire.getMethod("authenticate",byte[].class).invoke(null,(Object)Files.readAllBytes(Path.of(args[0])));
+            var updater=cl.loadClass("dev.dabmeupbro.ClientUpdater");
+            var prepare=updater.getDeclaredMethod("prepare",wire,byte[].class);
+            prepare.setAccessible(true);
+            prepare.invoke(null,info,Files.readAllBytes(Path.of(args[1])));
+            var ready=updater.getDeclaredField("pending");
+            ready.setAccessible(true);
+            if (ready.get(null)==null) throw new AssertionError("Update not staged");
+            System.out.println("OK: active Fabric origin, dependencies and staging");
+        }
     }
 }

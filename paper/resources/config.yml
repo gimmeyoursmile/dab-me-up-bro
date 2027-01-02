@@ -6,6 +6,12 @@ max-per-player: 3
 # Координаты для участников без Dab Me Up Bro или в другом мире.
 actionbar-fallback: true
 enabled: true
+updates:
+  # При входе выдавать подписанное обновление Fabric. Включённый плагин содержит копию клиента.
+  enabled: true
+  # Проверять публичные GitHub Releases при входе игроков. Токен не нужен.
+  github: true
+  cache-minutes: 5
 compatibility:
   # Кнопка смены рук (обычно F) во время испытания без клиентского HUD.
   swap-qte: true

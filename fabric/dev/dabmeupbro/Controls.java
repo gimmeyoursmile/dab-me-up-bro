@@ -58,12 +58,12 @@ public final class Controls {
     }
 
     private static final class Preferences extends Screen {
-        private static final String[] names={"enabled","hud","gestures","pings","map","waypoints","animations","sounds","particles","hints"};
-        private static final String[] titles={"Мод","HUD","Жест по кнопке","Пинг по кнопке","Клик по карте","Метки Xaero","Анимации","Звуки","Частицы","Подсказки"};
+        private static final String[] names={"enabled","hud","gestures","pings","map","waypoints","animations","sounds","particles","hints","auto-update"};
+        private static final String[] titles={"Мод","HUD","Жест по кнопке","Пинг по кнопке","Клик по карте","Метки Xaero","Анимации","Звуки","Частицы","Подсказки","Автообновление"};
         Preferences() { super(Component.literal("Dab Me Up Bro • Кооператив")); }
         private Component label(int i) { return Component.literal(titles[i]+(on(names[i])?": §aВкл":": §cВыкл")); }
         @Override protected void init() {
-            int y=height/2-56;
+            int y=height/2-68;
             for (int i=0;i<names.length;i++) {
                 final int ix=i;
                 addRenderableWidget(Button.builder(label(i),b->{
@@ -74,13 +74,14 @@ public final class Controls {
                 }).bounds(width/2-148+i%2*150,y+i/2*23,146,20).build());
             }
             addRenderableWidget(Button.builder(Component.literal("Назначить кнопки"),b->minecraft.gui.setScreen(new KeyBindsScreen(this,minecraft.options)))
-                    .bounds(width/2-148,y+120,146,20).build());
-            addRenderableWidget(Button.builder(Component.literal("Готово"),b->onClose()).bounds(width/2+2,y+120,146,20).build());
+                    .bounds(width/2-148,y+143,146,20).build());
+            addRenderableWidget(Button.builder(Component.literal("Готово"),b->onClose()).bounds(width/2+2,y+143,146,20).build());
         }
         @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float delta) {
             super.extractRenderState(g,x,y,delta);
-            g.centeredText(font,getTitle(),width/2,height/2-86,0xff69dafb);
-            g.centeredText(font,"Жест: "+useKey()+"    QTE: "+tapKey()+"    Отмена: "+cancelKey(),width/2,height/2-72,0xffdddddd);
+            g.centeredText(font,getTitle(),width/2,height/2-98,0xff69dafb);
+            g.centeredText(font,"Жест: "+useKey()+"    QTE: "+tapKey()+"    Отмена: "+cancelKey(),width/2,height/2-84,0xffdddddd);
+            g.centeredText(font,ClientUpdater.label(),width/2+75,height/2+53,0xff86d9ee);
         }
     }
 }

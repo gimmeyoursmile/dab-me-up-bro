@@ -25,6 +25,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
     private final VoiceGroups groups = new VoiceGroups();
     private Gestures gestures;
     private CoopEffects fx;
+    private ClientUpdates updates;
     private final Set<UUID> quick=new HashSet<>();
     Features features;
     private final Map<UUID,Integer> inputTick = new HashMap<>();
@@ -72,6 +73,12 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
             channels.registerOutgoingPluginChannel(this,Compatibility.legacy(channel));
         }
         channels.registerOutgoingPluginChannel(this,ChainWire.CHANNEL);
+        if (getConfig().getBoolean("updates.enabled",true)) {
+            updates=new ClientUpdates(this);
+            channels.registerOutgoingPluginChannel(this,UpdateWire.OFFER);
+            channels.registerOutgoingPluginChannel(this,UpdateWire.DATA);
+            channels.registerIncomingPluginChannel(this,UpdateWire.GET,this);
+        }
         getServer().getScheduler().runTaskTimer(this, gestures::tick, 1L, 1L);
         getServer().getScheduler().runTaskTimer(this, this::sync, 1L, 3L);
     }
@@ -95,6 +102,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
         boolean heartbeat = ++cycles % 13 == 0;
         for (Player p : online) {
             UUID id = p.getUniqueId();
+            if (updates!=null) updates.sync(p);
             if (channel(p,TrialWire.DISPLAY)!=null && (heartbeat || !sent.containsKey(id)))
                 gestures.hello(p);
             Room room = members.get(id);
@@ -128,6 +136,10 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
     private static Point point(Location l) { return new Point(l.getBlockX(), l.getBlockY(), l.getBlockZ()); }
 
     @Override public void onPluginMessageReceived(String channel, Player player, byte[] data) {
+        if (UpdateWire.GET.equals(channel)) {
+            if (updates!=null) updates.request(player,data);
+            return;
+        }
         if (TrialWire.INPUT.equals(channel) || Compatibility.legacy(TrialWire.INPUT).equals(channel)) {
             if (data.length!=1 || channel(player,TrialWire.DISPLAY)==null) return;
             int tick=Bukkit.getCurrentTick();
@@ -275,6 +287,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
 
     @EventHandler public void changeWorld(PlayerChangedWorldEvent event) { forget(event.getPlayer()); }
     @EventHandler public void quit(PlayerQuitEvent event) {
+        if (updates!=null) updates.quit(event.getPlayer().getUniqueId());
         quick.remove(event.getPlayer().getUniqueId());
         forget(event.getPlayer());
     }
@@ -292,6 +305,7 @@ public final class DabMeUpBro extends JavaPlugin implements Listener, PluginMess
         sent.remove(id);
     }
     @Override public void onDisable() {
+        if (updates!=null) updates.close();
         if (gestures != null) for (Player p : getServer().getOnlinePlayers()) forget(p);
         if (isEnabled() && board != null && getServer().getMessenger().isOutgoingChannelRegistered(this, SYNC)) {
             for (Player p : getServer().getOnlinePlayers()) {
