@@ -9,7 +9,6 @@ import static dev.dabmeupbro.CoopWire.Kind.*;
 public final class DabAnim {
     public static final float CLAP_CONTACT = .48f;
     public static final float OVERLOAD_CONTACT = .58f;
-    public static final float MAX_TURN = 34f;
     private static final float DEG = (float)(Math.PI / 180.0);
     private static final float TWO_PI = (float)(Math.PI * 2.0);
 
@@ -96,13 +95,38 @@ public final class DabAnim {
         return kind == DAB_QTE || kind == DAB_CLAP || kind == DAB_OVERLOAD;
     }
 
-    public static float faceWeight(CoopWire.Kind kind, float phase) {
-        return switch (kind) {
-            case DAB_QTE -> edge(phase, .14f, .86f);
-            case DAB_CLAP -> edge(phase, .16f, .86f);
-            case DAB_OVERLOAD -> edge(phase, .16f, .88f);
-            default -> 0f;
-        };
+    /** The focus spans QTE -> clap/overload. Replacing the clip must not reset either neck. */
+    public record Focus(int partner,long start,long end) {
+        public static Focus begin(Focus old,int partner,long now,int ticks) {
+            long start=old!=null && old.partner==partner && !old.expired(now) ? old.start : now;
+            return new Focus(partner,start,now+ticks*50L);
+        }
+        public Focus stop(long now) { return new Focus(partner,start,Math.min(end,now)); }
+        public boolean expired(long now) { return now-end>=200; }
+        public float weight(long now) { return smooth((Math.min(now,end)-start)/160f)*(1-smooth((now-end)/200f)); }
+    }
+
+    public record Facing(float turn,float headYaw,float pitch) {}
+
+    /** Degrees relative to the vanilla body. The camera is not an input to the target. */
+    public static Facing facing(float dx,float dy,float dz,float bodyYaw,float headYaw,float pitch,
+                                Pose pose,float weight) {
+        double distance=Math.hypot(dx,dz);
+        if (distance<.025 || weight<=0) return new Facing(0,headYaw,pitch);
+        // Let the torso lead a little through the wind-up. Apply the big turn to the whole
+        // avatar, leaving only a small counter-rotation between head and shoulders.
+        double twist=pose.body.yRot*.36+pose.head.yRot*.16;
+        float turn=wrapDegrees(faceDelta(dx,dz,bodyYaw,180)-(float)Math.toDegrees(twist));
+        double down=-Math.atan2(dy,distance)+pose.head.xRot*.12;
+        double x=Math.sin(twist)*Math.cos(down), y=-Math.sin(down), z=-Math.cos(twist)*Math.cos(down);
+        // Undo the pose stack's pitch and roll before solving for local head angles. Otherwise
+        // the eyes point into the ground on impact, or off to one side when the torso sways.
+        double lean=pose.lean*DEG, roll=pose.roll*DEG+pose.head.zRot;
+        double u=y*Math.cos(lean)-z*Math.sin(lean), v=y*Math.sin(lean)+z*Math.cos(lean);
+        double right=x*Math.cos(roll)+u*Math.sin(roll), up=u*Math.cos(roll)-x*Math.sin(roll);
+        float yaw=Math.clamp((float)Math.toDegrees(Math.atan2(right,-v)),-48f,48f);
+        float tilt=Math.clamp((float)Math.toDegrees(Math.atan2(-up,Math.hypot(right,v))),-54f,54f);
+        return new Facing(turn*weight,headYaw+(yaw-headYaw)*weight,pitch+(tilt-pitch)*weight);
     }
 
     /**

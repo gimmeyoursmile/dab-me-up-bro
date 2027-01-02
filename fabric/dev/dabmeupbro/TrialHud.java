@@ -3,6 +3,7 @@ package dev.dabmeupbro;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.chat.Component;
 import static dev.dabmeupbro.TrialWire.*;
 
 final class TrialHud {
@@ -13,96 +14,110 @@ final class TrialHud {
     static boolean allowed(int mask) { return !connected() || server.has(mask); }
     static boolean active() { return ChainClient.local()!=null || (trial!=null && System.nanoTime()-update<1_500_000_000L); }
     static void clear() { server=null; trial=null; world=null; }
+    static boolean compact() { return Controls.on("enabled") && Controls.on("hud") && allowed(HUD); }
     static void receive(Minecraft mc,TrialWire state) {
         if (state==null || mc.level==null) return;
         if (world!=mc.level) clear();
         world=mc.level; server=state; heartbeat=System.nanoTime();
-        if (state.mode()!=IDLE) {
-            trial=state.mode()==CLEAR?null:state;
-            update=heartbeat;
-            if (mc.player!=null && (!Controls.on("enabled") || !Controls.on("hud") || !allowed(HUD))) {
-                String hint=switch (state.mode()) {
-                    case DAB -> "Дэб • "+state.value()+"% [45–70]";
-                    case ANCHOR -> "Прыжок • Тянуть";
-                    case LIFT -> "Подъём • "+state.value()+"/"+state.goal();
-                    case HANG -> "Держись! • /hand cancel";
-                    default -> "";
-                };
-                mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(hint));
-            }
-        }
+        if (state.mode()==IDLE) return;
+        trial=state.mode()==CLEAR ? null : state;
+        update=heartbeat;
+        if (mc.player==null || compact()) return;
+        if (state.mode()==DAB) hotbar(mc,QteMeter.dab(state.value(),state.ticks(),state.extra()),true);
+        else mc.player.sendOverlayMessage(Component.literal(legacyHint(state)));
     }
     static void tick(Minecraft mc) {
         if (world!=mc.level || mc.player==null || mc.player.isDeadOrDying()) clear();
     }
-    static String chainTip(ChainWire s,int index) {
-        String letGo="["+Controls.cancelKey()+"] Отпустить";
-        if (s.mode()==REEL) return "Перехват • тянем по очереди";
-        if (s.members().size()==1) return "Жди зацепа • "+letGo;
-        if (s.has(ChainWire.TIRED)) return "Нет сил — поешь! • "+letGo;
-        if (s.has(ChainWire.ANCHOR_TIRED)) return "Верхнему нужна еда";
-        if (s.mode()==LIFT) return "["+Controls.tapKey()+"] "+(s.cps()<s.goal() ? "Быстрее!" : "Держи темп!")+" • "+letGo;
-        if (index==0) return "["+Controls.tapKey()+"] Тянуть • "+letGo;
-        return index==s.members().size()-1 ? letGo+" хват" : letGo+" звенья снизу";
+    private static String key() {
+        return Controls.on("hints") ? "["+(Controls.on("enabled") ? Controls.tapKey() : "Прыжок")+"] " : "";
     }
-    private static void drawChain(GuiGraphicsExtractor g,ChainWire s) {
-        if (!s.has(HUD)) return;
-        var mc=Minecraft.getInstance();
-        int index=s.members().indexOf(mc.player.getId());
-        int x=g.guiWidth()/2-105, y=Math.min(g.guiHeight()-98,g.guiHeight()/2+26);
-        int count=s.members().size()-1;
-        boolean lift=s.mode()==LIFT, rising=s.mode()==REEL;
-        boolean losing=lift && (s.cps()<s.goal() || s.has(ChainWire.ANCHOR_TIRED));
-        int color=losing ? 0xffff7165 : lift || rising ? 0xff76f4ad : 0xff69dafb;
-        String title=lift ? "ХВАТКА "+s.percent()+"%" : rising ? "ПОДЪЁМ" : "ЦЕПОЧКА";
-        String stat=lift ? s.cps()+"/"+s.goal()+" CPS • ты "+s.own() : index==0 ? "Верхний • ×"+count : "Звено "+index+"/"+count;
-        g.fill(x-6,y-5,x+216,y+33,0xe80e151c);
-        g.text(mc.font,title,x,y,color);
-        g.text(mc.font,stat,x+210-mc.font.width(stat),y,0xffffffff);
-        if (lift) {
-            g.fill(x,y+12,x+210,y+18,0xff32414f);
-            g.fill(x,y+12,x+210*s.percent()/100,y+18,color);
+    private static void hotbar(Minecraft mc,QteMeter meter,boolean canTap) {
+        var line=Component.empty();
+        if (canTap) line.append(key());
+        meter.hotbar((text,rgb)->line.append(Component.literal(text).withColor(rgb)));
+        mc.player.sendOverlayMessage(line);
+    }
+    static void chainHotbar(Minecraft mc,ChainWire s,int index) {
+        if (s.mode()==LIFT) hotbar(mc,QteMeter.lift(s),!s.has(ChainWire.TIRED) && !s.has(ChainWire.ANCHOR_TIRED));
+        else mc.player.sendOverlayMessage(Component.literal(chainHint(s,index)));
+    }
+    private static String chainHint(ChainWire s,int index) {
+        if (s.mode()==REEL) return "Тянем · осталось "+(s.members().size()-1);
+        String who=index==0 ? "Цепь ×"+(s.members().size()-1) : "Звено "+index+"/"+(s.members().size()-1);
+        if (s.members().size()==1) who="Рука протянута";
+        else if (s.has(ChainWire.TIRED)) who+=" · поешь";
+        else if (s.has(ChainWire.ANCHOR_TIRED)) who+=" · верхний голоден";
+        else if (index==0 && Controls.on("hints")) who+=" · "+key()+"тянуть";
+        if (!Controls.on("hints")) return who;
+        String cancel=Controls.on("enabled") ? "["+Controls.cancelKey()+"]" : "/hand cancel";
+        return who+" · "+cancel+(index>0 && index<s.members().size()-1 ? " отпустить низ" : " отпустить");
+    }
+    // v3.3 servers send timed trials on display_v3 instead of chain snapshots.
+    private static String legacyHint(TrialWire s) {
+        return switch(s.mode()) {
+            case ANCHOR -> key()+"Начать подъём · "+QteMeter.time(s.ticks());
+            case LIFT -> key()+"Тяни! "+s.value()+"/"+s.goal()+" · "+QteMeter.time(s.ticks());
+            case HANG -> s.extra()>0 ? "Присед + ["+Controls.useKey()+"] Дать руку" : "Держись · /hand cancel";
+            case REEL -> "Тянем…";
+            default -> "";
+        };
+    }
+    private static int top(GuiGraphicsExtractor g) { return Math.min(g.guiHeight()-88,g.guiHeight()/2+23); }
+    private static void caption(GuiGraphicsExtractor g,String line,int rgb) {
+        var font=Minecraft.getInstance().font;
+        g.centeredText(font,font.plainSubstrByWidth(line,g.guiWidth()-12),g.guiWidth()/2,top(g),0xff000000|rgb);
+    }
+    // Just a three-pixel track with a one-pixel shadow and a moving white needle.
+    private static void track(GuiGraphicsExtractor g,int percent,int rgb,QteMeter meter) {
+        int x=g.guiWidth()/2-60,y=top(g)+12;
+        g.fill(x,y+1,x+120,y+4,0x88000000);
+        if (meter!=null && meter.dab()) {
+            int start=0, color=meter.barColor(0);
+            for (int i=1;i<=120;i++) {
+                int next=i==120 ? -1 : meter.barColor(i*100/120);
+                if (color==next) continue;
+                g.fill(x+start,y,x+i,y+3,0xff000000|color);
+                color=next; start=i;
+            }
         } else {
-            int slots=count+1;
-            for (int i=0;i<slots;i++) g.fill(x+210*i/slots,y+12,x+210*(i+1)/slots-1,y+18,
-                    i==index ? 0xffffcf72 : color);
+            g.fill(x,y,x+120,y+3,0xb0677484);
+            g.fill(x,y,x+120*percent/100,y+3,0xff000000|rgb);
         }
-        if (Controls.on("hints")) g.text(mc.font,mc.font.plainSubstrByWidth(chainTip(s,index),210),x,y+22,0xffd7e1e6);
+        int pin=x+Math.round(119*percent/100f);
+        g.fill(pin-1,y-2,pin+2,y+5,0x99000000);
+        g.fill(pin,y-2,pin+1,y+5,0xffffffff);
+    }
+    static void rescue(GuiGraphicsExtractor g,String label,int percent,int color) {
+        caption(g,label,color);
+        track(g,percent,color,null);
     }
     static void draw(GuiGraphicsExtractor g) {
-        if (!Controls.on("enabled") || !Controls.on("hud") || !allowed(HUD) || !active()) return;
+        if (!compact() || !active()) return;
+        var mc=Minecraft.getInstance();
+        if (mc.player==null) return;
         var line=ChainClient.local();
-        if (line!=null) { drawChain(g,line); return; }
-        var s=trial;
-        int x=g.guiWidth()/2-100, y=Math.min(g.guiHeight()-98,g.guiHeight()/2+26);
-        var font=Minecraft.getInstance().font;
-        boolean dab=s.mode()==DAB;
-        String title=switch(s.mode()) {
-            case DAB -> s.value()>=RED?"ПЕРЕДРУЖБА":"ДАЙ ПЯТЬ";
-            case ANCHOR -> "ЦЕПОЧКА ×"+s.extra();
-            case LIFT -> "ПОДЪЁМ ×"+s.extra();
-            case HANG -> "ДЕРЖИСЬ!";
-            default -> "ТЯНЕМ!";
-        };
-        String timer=(s.ticks()/20)+"."+(s.ticks()%20)/2+" с";
-        String stat=(dab && s.extra()>0?"Серия ×"+s.extra()+"  ":s.mode()==LIFT?s.value()+" / "+s.goal()+"  ":"")+timer;
-        String tip=switch(s.mode()) {
-            case DAB -> "["+Controls.tapKey()+"] "+(s.value()>HIGH?"Сбавь темп!":"Держи в зелёной зоне");
-            case ANCHOR -> "["+Controls.tapKey()+"] Начать подъём";
-            case LIFT -> "["+Controls.tapKey()+"] Тяни!";
-            case HANG -> s.extra()>0?"Присед + ["+Controls.useKey()+"] Дать руку":"["+Controls.cancelKey()+"] Отпустить";
-            default -> "Ещё немного…";
-        };
-        g.fill(x-6,y-5,x+205,y+33,0xe80e151c);
-        g.text(font,title,x,y,dab && s.value()>=RED?0xffff655f:0xffffffff);
-        g.text(font,stat,x+199-font.width(stat),y,0xffffcf72);
-        int power=s.mode()==ANCHOR?s.ticks()*100/160:s.value()*100/s.goal();
-        for (int i=0;i<20;i++) {
-            boolean lit=i*5<power;
-            int color=dab && i*5>=RED?(lit?0xffff655f:0xff743d47):dab && i*5>=GREEN && i*5<HIGH?
-                    (lit?0xff76f4ad:0xff36765a):(lit?0xff69dafb:0xff32414f);
-            g.fill(x+i*10,y+12,x+i*10+9,y+18,color);
+        QteMeter meter;
+        boolean canTap=true;
+        if (line!=null) {
+            if (!line.has(HUD)) return;
+            if (line.mode()!=LIFT) {
+                caption(g,chainHint(line,line.members().indexOf(mc.player.getId())),QteMeter.ICE);
+                return;
+            }
+            meter=QteMeter.lift(line);
+            canTap=!line.has(ChainWire.TIRED) && !line.has(ChainWire.ANCHOR_TIRED);
+        } else if (trial.mode()==DAB) {
+            meter=QteMeter.dab(trial.value(),trial.ticks(),trial.extra());
+        } else {
+            caption(g,legacyHint(trial),QteMeter.ICE);
+            if (trial.mode()==LIFT) track(g,trial.value()*100/trial.goal(),QteMeter.ICE,null);
+            return;
         }
-        if (Controls.on("hints")) g.text(font,font.plainSubstrByWidth(tip,199),x,y+22,0xffd7e1e6);
+        var title=Component.literal(canTap ? key() : "").withColor(0xd8e7ef)
+                .append(Component.literal(meter.title()).withColor(meter.accent()))
+                .append(Component.literal("  "+meter.detail()).withColor(QteMeter.WHITE));
+        g.centeredText(mc.font,title,g.guiWidth()/2,top(g),0xffffffff);
+        track(g,meter.percent(),meter.accent(),meter);
     }
 }

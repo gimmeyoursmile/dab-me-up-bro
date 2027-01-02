@@ -5,6 +5,7 @@ import java.util.function.Predicate;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import static dev.dabmeupbro.CoopWire.Kind.*;
@@ -26,17 +27,14 @@ final class CoopEffects {
         if (destination!=null) {
             var status=new TrialWire(mode,ticks,value,goal,extra,features.flags);
             p.sendPluginMessage(plugin,destination,status.encode());
-        } else if (text!=null) {
-            var color=NamedTextColor.AQUA;
-            if (mode==TrialWire.DAB) {
-                if (value>=TrialWire.RED) color=NamedTextColor.RED;
-                else if (value>TrialWire.HIGH) color=NamedTextColor.GOLD;
-                else if (value>=TrialWire.GREEN) color=NamedTextColor.GREEN;
-            }
-            var line=Component.text(text,color);
-            if (mode==TrialWire.DAB) line=line.append(Component.text(" • ")).append(tapKey());
-            p.sendActionBar(line);
-        }
+        } else if (mode==TrialWire.DAB) hotbar(p,QteMeter.dab(value,ticks,extra),true);
+        else if (text!=null) p.sendActionBar(Component.text(text,NamedTextColor.AQUA));
+    }
+    private void hotbar(Player p,QteMeter meter,boolean canTap) {
+        var line=Component.text();
+        if (canTap) line.append(tapKey()).append(Component.text("  "));
+        meter.hotbar((text,color)->line.append(Component.text(text,TextColor.color(color))));
+        p.sendActionBar(line.build());
     }
     Component tapKey() {
         return features.swapQte ? Component.keybind("key.swapOffhand") : Component.text("/hand tap");
@@ -141,10 +139,12 @@ final class CoopEffects {
                 if (chainHud(v)) {
                     v.sendPluginMessage(plugin,ChainWire.CHANNEL,state.encode());
                     visible.add(v);
-                } else if (index>=0) {
+                } else if (line.mode()==TrialWire.LIFT) {
+                    hotbar(v,QteMeter.lift(state),strong.test(v) && !tired);
+                } else {
                     // Including 3.3 clients: a v3 ANCHOR/LIFT packet would draw a bogus countdown.
                     var text=Component.text(state.status(index),NamedTextColor.AQUA);
-                    if (!tired && strong.test(v) && (line.mode()==TrialWire.LIFT || (line.mode()==TrialWire.ANCHOR && index==0 && line.count()>0)))
+                    if (!tired && line.mode()==TrialWire.ANCHOR && index==0 && line.count()>0)
                         text=text.append(Component.text(" • ")).append(tapKey()).append(Component.text(" — тяни!"));
                     else if (line.mode()==TrialWire.ANCHOR) text=text.append(Component.text(" • /hand cancel"));
                     v.sendActionBar(text);

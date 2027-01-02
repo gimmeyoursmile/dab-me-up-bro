@@ -29,7 +29,7 @@ abstract class HandMixin {
             return;
         }
         var parkour=ParkourClient.pose(state.avatarRenderState);
-        var pose=parkour==null ? CoopClient.pose(state.avatarRenderState.id) : null;
+        var pose=parkour==null ? CoopClient.pose(state.avatarRenderState) : null;
         if (pose==null && parkour==null) return;
         float t=parkour!=null ? parkour.reach() : pose.reach();
         stack.translate((arm == HumanoidArm.LEFT ? .23f : -.23f)*t, .17f*t, -.32f*t);

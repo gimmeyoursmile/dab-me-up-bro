@@ -35,18 +35,18 @@ public final class ChainClient {
         if (world!=mc.level) { clear(); world=mc.level; }
         localId=mc.player.getId();
         long now=System.nanoTime();
+        var previous=local();
         links.entrySet().removeIf(e->e.getValue().line.anchor()==line.anchor()
                 && (line.mode()==CLEAR || !line.members().contains(e.getKey())));
+        if (previous!=null && local()==null && (!TrialHud.compact() || !previous.has(HUD)))
+            mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.empty());
         if (line.mode()==CLEAR) return;
         for (int i=0;i<line.members().size();i++) {
             int id=line.members().get(i);
             Link old=links.get(id);
             long joined=old!=null && old.line.anchor()==line.anchor() ? old.joined : now;
             links.put(id,new Link(line,i,joined,now));
-            if (id==localId && (!Controls.on("enabled") || !Controls.on("hud") || !line.has(HUD))) {
-                String tip=Controls.on("enabled") ? TrialHud.chainTip(line,i) : "Прыжок • /hand cancel";
-                mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(line.status(i)+" • "+tip));
-            }
+            if (id==localId && (!TrialHud.compact() || !line.has(HUD))) TrialHud.chainHotbar(mc,line,i);
         }
     }
 

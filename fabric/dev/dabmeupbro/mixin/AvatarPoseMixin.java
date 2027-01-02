@@ -19,6 +19,7 @@ abstract class AvatarPoseMixin {
     private void dabmeupbro$grip(Avatar actor, AvatarRenderState state, float partial, CallbackInfo ci) {
         ChainClient.extract(state,partial);
         ParkourClient.extract(state,partial);
+        CoopClient.extract(state,partial);
     }
 
     @Inject(method="setupRotations(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V", at=@At("TAIL"), remap=false)
@@ -30,7 +31,7 @@ abstract class AvatarPoseMixin {
             if (parkour.lean()!=0) stack.rotateDegrees(Axis.XP,-parkour.lean());
             return;
         }
-        var pose = CoopClient.pose(state.id, state.bodyRot);
+        var pose = CoopClient.pose(state);
         if (pose == null) return;
         if (pose.turn() != 0f) stack.rotateDegrees(Axis.YP, -pose.turn());
         if (pose.lift() != 0f || pose.step() != 0f) stack.translate(0f, pose.lift(), -pose.step());

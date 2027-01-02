@@ -44,11 +44,11 @@ abstract class PlayerPoseMixin {
             blend(model.leftLeg,parkour.leftLeg(),parkour.legs());
             return;
         }
-        if (!(model instanceof PlayerModel)) return;
-        var pose = CoopClient.pose(state.id);
+        var pose = CoopClient.pose(state);
         if (pose == null) return;
         apply(model.body, pose.body());
-        apply(model.head, pose.head());
+        // Yaw/pitch already aim at the other face. Adding the mouse pose again twists the neck.
+        model.head.zRot+=pose.head().zRot();
         apply(model.rightArm, pose.rightArm());
         apply(model.leftArm, pose.leftArm());
         apply(model.rightLeg, pose.rightLeg());

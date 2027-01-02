@@ -12,6 +12,8 @@ class Smoke {
             var target = cl.loadClass(name);
             if (Arrays.stream(target.getDeclaredMethods()).noneMatch(m -> m.getName().contains("dabmeupbro")))
                 throw new AssertionError(name);
+            if (name.endsWith(".MouseHandler") && Arrays.stream(target.getDeclaredMethods()).noneMatch(m->m.getName().contains("dabmeupbro$orbit")))
+                throw new AssertionError("Free camera input");
         }
         if (!cl.loadClass("net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState").isAssignableFrom(
                 cl.loadClass("net.minecraft.client.renderer.entity.state.AvatarRenderState"))) throw new AssertionError("Chain pose storage");

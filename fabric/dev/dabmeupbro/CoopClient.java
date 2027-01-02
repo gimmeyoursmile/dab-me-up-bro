@@ -2,9 +2,12 @@ package dev.dabmeupbro;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState;
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
@@ -23,6 +26,8 @@ public final class CoopClient {
     private record Impact(CoopWire.Kind kind, int actor, int partner, long due,
                           double x, double y, double z, float force) {}
     private static final ConcurrentHashMap<Integer, Motion> poses = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Integer,DabAnim.Focus> focus=new ConcurrentHashMap<>();
+    private static final RenderStateDataKey<DabAnim.Pose> POSE=RenderStateDataKey.create(()->"dabmeupbro:gesture");
     private static final ConcurrentLinkedQueue<Impact> impacts = new ConcurrentLinkedQueue<>();
     private static ClientLevel world;
     private static CoopWire status;
@@ -30,23 +35,17 @@ public final class CoopClient {
 
     static void init() {
         HudElementRegistry.addLast(Identifier.parse("dabmeupbro:rescue"), (g, delta) -> {
-            if (!Controls.on("enabled") || !Controls.on("hud") || !TrialHud.allowed(TrialWire.HUD)) return;
-            TrialHud.draw(g);
+            if (!TrialHud.compact()) return;
             var s = status;
-            if (s == null) return;
-            int x = g.guiWidth()/2, y = g.guiHeight()*3/4 - 22;
+            if (s == null) { TrialHud.draw(g); return; }
             boolean rescue = s.progress() > 0;
-            float amount = rescue ? s.progress()/70f : s.ticks()/1000f;
-            int color = rescue ? 0xff58ead0 : 0xffff565e;
-            String text = (s.kind() == HELPING ? "Поднимаешь" : rescue ? "Тебя поднимают" : "Нок")
-                    + (rescue ? " • " + s.progress()*100/70 + "%" : "") + "  |  " + ((s.ticks()+19)/20) + " с";
-            g.fill(x-91,y-5,x+91,y+19,0xcc14161e);
-            g.fill(x-85,y+10,x+85,y+14,0xff393c48);
-            g.fill(x-85,y+10,x-85+(int)(170*amount),y+14,color);
-            g.centeredText(Minecraft.getInstance().font,text,x,y,0xffffffff);
+            int percent=rescue ? s.progress()*100/70 : s.ticks()/10;
+            String text=(s.kind()==HELPING ? "Поднимаешь" : rescue ? "Тебя поднимают" : "Нок")
+                    +(rescue ? " "+percent+"%" : "")+" · "+((s.ticks()+19)/20)+" с";
+            TrialHud.rescue(g,text,percent,rescue ? QteMeter.MINT : QteMeter.CORAL);
         });
     }
-    static void clear() { world = null; poses.clear(); impacts.clear(); status = null; }
+    static void clear() { world = null; poses.clear(); focus.clear(); impacts.clear(); status = null; }
     static CoopWire.Kind action(int id) {
         Motion m=poses.get(id);
         if (m!=null) return m.event.kind();
@@ -64,6 +63,8 @@ public final class CoopClient {
             if ((flush || now >= impact.due()) && impacts.remove(impact)) emitImpact(impact);
         }
         poses.entrySet().removeIf(e -> e.getValue().phase() >= 1f || world.getEntity(e.getKey()) == null);
+        focus.entrySet().removeIf(e->e.getValue().expired(now/1_000_000L) || world.getEntity(e.getKey())==null
+                || world.getEntity(e.getValue().partner())==null);
     }
     static void receive(Minecraft mc, CoopWire event) {
         if (mc.level == null || mc.player == null) return;
@@ -82,6 +83,8 @@ public final class CoopClient {
         if (!Controls.on("enabled")) return;
         if (kind == STOP) {
             poses.values().removeIf(m -> samePair(m.event(), event));
+            long now=System.nanoTime()/1_000_000L;
+            focus.replaceAll((id,f)->samePair(id,f.partner(),event) ? f.stop(now) : f);
             impacts.removeIf(i -> samePair(i.actor(), i.partner(), event));
             return;
         }
@@ -90,6 +93,11 @@ public final class CoopClient {
         var b = world.getEntity(event.partner());
         if (a == null || b == null) return;
         Motion m = new Motion(event, System.nanoTime());
+        if (DabAnim.turnsTowardPartner(kind)) {
+            long now=m.start()/1_000_000L;
+            focus.compute(event.actor(),(id,f)->DabAnim.Focus.begin(f,event.partner(),now,event.ticks()));
+            focus.compute(event.partner(),(id,f)->DabAnim.Focus.begin(f,event.actor(),now,event.ticks()));
+        }
         switch (kind) {
             case PULL -> {
                 if (!ChainClient.contains(event.actor())) {
@@ -168,34 +176,45 @@ public final class CoopClient {
         }
     }
 
-    /** Joint-only sample for the player model and first-person hand. */
-    public static DabAnim.Pose pose(int id) {
-        return sample(id, 0f, false);
+    static float partnerTurn(int id,float yaw) {
+        var f=focus.get(id);
+        if (world==null || f==null) return 0;
+        var self=world.getEntity(id);
+        var other=world.getEntity(f.partner());
+        return self==null || other==null ? 0 : DabAnim.faceDelta((float)(other.getX()-self.getX()),
+                (float)(other.getZ()-self.getZ()),yaw,180);
     }
 
-    /** Full sample including the root yaw adjustment toward the partner, in degrees. */
-    public static DabAnim.Pose pose(int id, float currentYaw) {
-        return sample(id, currentYaw, true);
+    /** Sample once per rendered avatar. Head, helmet, held arm and root share the same frame. */
+    public static void extract(AvatarRenderState state,float partial) {
+        var data=(FabricRenderState)state;
+        if (data.getData(POSE)!=null) data.setData(POSE,null);
+        if (world==null || !canAnimate() || ChainClient.pose(state)!=null || ParkourClient.pose(state)!=null) return;
+        Motion m=poses.get(state.id);
+        var f=focus.get(state.id);
+        if (m==null && f==null) return;
+        var pose=DabAnim.Pose.ZERO;
+        if (m!=null) {
+            var event=m.event();
+            if (event.kind()==REVIVE && state.id!=event.actor()) return;
+            pose=DabAnim.pose(event.kind(),m.phase(),event.progress(),state.id==event.actor());
+            if (!DabAnim.turnsTowardPartner(event.kind())) f=null;
+        }
+        if (f!=null) {
+            var self=world.getEntity(state.id);
+            var other=world.getEntity(f.partner());
+            if (self!=null && other!=null) {
+                var delta=other.getEyePosition(partial).subtract(self.getEyePosition(partial));
+                var facing=DabAnim.facing((float)delta.x,(float)delta.y,(float)delta.z,state.bodyRot,state.yRot,state.xRot,
+                        pose,f.weight(System.nanoTime()/1_000_000L));
+                pose=pose.withTurn(facing.turn());
+                state.yRot=facing.headYaw();
+                state.xRot=facing.pitch();
+            }
+        }
+        data.setData(POSE,pose);
     }
-
-    private static DabAnim.Pose sample(int id, float currentYaw, boolean wantTurn) {
-        if (!canAnimate()) return null;
-        Motion m = poses.get(id);
-        if (m == null) return null;
-        float t = m.phase();
-        if (t >= 1f) return null;
-        var event = m.event();
-        if (event.kind()==REVIVE && id!=event.actor()) return null;
-        var pose = DabAnim.pose(event.kind(), t, event.progress(), id == event.actor());
-        if (!wantTurn || !DabAnim.turnsTowardPartner(event.kind()) || world == null) return pose;
-        int otherId = id == event.actor() ? event.partner() : event.actor();
-        var self = world.getEntity(id);
-        var other = world.getEntity(otherId);
-        if (self == null || other == null) return pose;
-        float dx = (float)(other.getX() - self.getX());
-        float dz = (float)(other.getZ() - self.getZ());
-        float turn = DabAnim.faceDelta(dx, dz, currentYaw, DabAnim.MAX_TURN)
-                * DabAnim.faceWeight(event.kind(), t);
-        return pose.withTurn(turn);
+    public static DabAnim.Pose pose(AvatarRenderState state) {
+        return ((FabricRenderState)state).getData(POSE);
     }
 }

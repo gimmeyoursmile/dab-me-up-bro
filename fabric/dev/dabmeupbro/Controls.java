@@ -92,7 +92,10 @@ public final class Controls {
         private static final String[] names={"enabled","hud","gestures","pings","map","waypoints","animations","auto-camera","sounds","particles","hints","auto-update"};
         private static final String[] titles={"Мод","HUD","Жест по кнопке","Пинг по кнопке","Клик по карте","Метки Xaero","Анимации","Автокамера","Звуки","Частицы","Подсказки","Автообновление"};
         Preferences() { super(Component.literal("Dab Me Up Bro • Кооператив")); }
-        private Component label(int i) { return Component.literal(titles[i]+(on(names[i])?": §aВкл":": §cВыкл")); }
+        private Component label(int i) {
+            if (names[i].equals("hud")) return Component.literal(on("hud") ? "HUD: §bКомпактный" : "HUD: §eХотбар");
+            return Component.literal(titles[i]+(on(names[i])?": §aВкл":": §cВыкл"));
+        }
         @Override protected void init() {
             int y=height/2-68;
             for (int i=0;i<names.length;i++) {

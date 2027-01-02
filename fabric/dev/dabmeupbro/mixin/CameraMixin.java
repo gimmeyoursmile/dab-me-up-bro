@@ -16,12 +16,8 @@ abstract class CameraMixin {
     private float dabmeupbro$frame(float distance) {
         if (!SceneCamera.owns()) return distance;
         long now=System.nanoTime()/1_000_000L;
-        float side=SceneCamera.side(now);
-        if (side>0) {
-            // Offset only the render camera for a dab so neither player hides the other.
-            Camera camera=(Camera)(Object)this;
-            setRotation(camera.yRot()+36*side,camera.xRot()+(12-camera.xRot())*side);
-        }
+        Camera camera=(Camera)(Object)this;
+        setRotation(camera.yRot()+SceneCamera.yawOffset(now),SceneCamera.pitch(now,camera.xRot()));
         return distance*SceneCamera.distance(now);
     }
 }

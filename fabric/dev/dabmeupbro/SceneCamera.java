@@ -38,13 +38,20 @@ public final class SceneCamera {
                 || ParkourClient.animating(id);
         boolean pair=action!=null && DabAnim.turnsTowardPartner(action);
         var current=mc.options.getCameraType();
+        boolean starting=!motion.orbiting() && motion.side(now)==0;
         switch (motion.tick(now,current.isFirstPerson(),current==CameraType.THIRD_PERSON_BACK,active,pair)) {
             case BACK -> view(mc,CameraType.THIRD_PERSON_BACK);
             case RESTORE -> view(mc,CameraType.FIRST_PERSON);
             case NONE -> {}
         }
+        if (starting && motion.orbiting()) motion.startOrbit(CoopClient.partnerTurn(id,mc.player.getYRot()));
+    }
+    public static boolean orbit(double dx,double dy) {
+        return motion.owns() && Minecraft.getInstance().options.getCameraType()==CameraType.THIRD_PERSON_BACK
+                && motion.turn(dx,dy);
     }
     public static boolean owns() { return motion.owns(); }
     public static float distance(long now) { return .17f+.83f*motion.zoom(now); }
-    public static float side(long now) { return motion.side(now); }
+    public static float yawOffset(long now) { return motion.yawOffset(now); }
+    public static float pitch(long now,float normal) { return motion.pitch(now,normal); }
 }

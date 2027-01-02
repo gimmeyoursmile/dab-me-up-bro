@@ -11,6 +11,7 @@ final class ParkourChecks {
         stance();
         settings();
         camera();
+        eyeContact();
         System.out.println("OK: shoulders, single/repeat boosts, catch geometry, live height settings, camera and manual override");
     }
     private static void tower() {
@@ -148,18 +149,56 @@ final class ParkourChecks {
     private static void camera() {
         var c=new CameraMotion();
         assert c.tick(0,true,false,true,false)==BACK;
+        assert !c.turn(10,10) : "offers don't intercept aiming";
         assert c.zoom(0)==0 && c.zoom(110)>.45f && c.zoom(110)<.55f;
         assert c.tick(300,false,true,true,true)==NONE && c.zoom(300)==1;
+        c.startOrbit(0);
+        assert c.turn(2400,1000) && c.pitch(610,-45)==82;
+        assert Math.abs(DabAnim.wrapDegrees(c.yawOffset(610)-36))<.001 : "one full orbit";
         assert c.tick(650,false,true,false,false)==NONE;
+        assert !c.turn(20,20) && Math.abs(c.yawOffset(650)-36)<.001 : "return by shortest arc";
         float during=c.zoom(700);
         assert c.tick(700,false,true,true,false)==NONE && c.zoom(700)==during : "no cut on handoff";
         assert c.tick(1100,false,true,false,false)==NONE;
         assert c.tick(1400,false,true,false,false)==RESTORE && !c.owns();
+        assert c.pitch(1400,35)==35 && c.yawOffset(1400)==0;
         assert c.tick(1700,true,false,true,false)==BACK;
         assert c.tick(2000,false,false,true,false)==NONE && !c.owns() : "manual F5 to front";
+        assert !c.turn(100,100);
         assert c.tick(2200,true,false,true,false)==NONE : "manual F5 back to first";
         assert c.tick(2500,true,false,false,false)==NONE;
         assert c.tick(2700,false,true,true,false)==NONE && !c.owns() : "already third-person";
         assert c.tick(3200,false,true,false,false)==NONE;
+    }
+
+    private static void eyeContact() {
+        var qte=DabAnim.Focus.begin(null,2,0,60);
+        assert qte.weight(0)==0 && qte.weight(90)>0 && qte.weight(160)==1;
+        var strike=DabAnim.Focus.begin(qte.stop(2950),2,2951,34);
+        assert strike.weight(2951)==1 : "don't turn away between QTE and clap";
+        assert strike.stop(3000).weight(3100)==.5f && strike.stop(3000).expired(3200);
+        for (var kind:List.of(CoopWire.Kind.DAB_CLAP,CoopWire.Kind.DAB_QTE,CoopWire.Kind.DAB_OVERLOAD)) {
+            for (boolean actor:new boolean[]{true,false}) for (float t:new float[]{.13f,.3f,.48f,.58f,.72f}) {
+                var pose=DabAnim.pose(kind,t,70,actor);
+                for (int body=-540;body<=540;body+=15) {
+                    float sign=actor ? 1 : -1;
+                    var gaze=DabAnim.facing(sign*1.45f,sign*.5f,sign*.36f,body,body%75,body%90,pose,1);
+                    assert Math.abs(gaze.headYaw())<30 && Math.abs(gaze.pitch())<54;
+                    // Project the animated head's forward vector back into world space. It
+                    // should still intersect the other face even at the peak of the wind-up.
+                    double yaw=Math.toRadians(gaze.headYaw()), pitch=Math.toRadians(gaze.pitch());
+                    double roll=pose.head().zRot()+Math.toRadians(pose.roll()), lean=Math.toRadians(-pose.lean());
+                    double x=Math.sin(yaw)*Math.cos(pitch), y=-Math.sin(pitch), z=-Math.cos(yaw)*Math.cos(pitch);
+                    double right=x*Math.cos(roll)-y*Math.sin(roll), vertical=x*Math.sin(roll)+y*Math.cos(roll);
+                    double up=vertical*Math.cos(lean)-z*Math.sin(lean), forward=-(vertical*Math.sin(lean)+z*Math.cos(lean));
+                    double turn=Math.toRadians(body+gaze.turn());
+                    double dx=-right*Math.cos(turn)-forward*Math.sin(turn), dz=forward*Math.cos(turn)-right*Math.sin(turn);
+                    double align=sign*(dx*1.45+up*.5+dz*.36)/Math.sqrt(1.45*1.45+.25+.36*.36);
+                    assert align>.9995 : "look missed partner: "+kind+" "+body+" "+align;
+                }
+            }
+        }
+        assert DabAnim.facing(0,1,0,0,25,15,DabAnim.Pose.ZERO,1).equals(new DabAnim.Facing(0,25,15));
+        assert Math.abs(DabAnim.facing(.05f,4,0,0,0,0,DabAnim.Pose.ZERO,1).pitch())<=54;
     }
 }

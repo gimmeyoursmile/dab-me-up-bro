@@ -11,6 +11,7 @@ class Checks {
     public static void main(String[] args) throws IOException {
         coop();
         challenge();
+        hotbar();
         chain();
         grip();
         animation();
@@ -245,6 +246,24 @@ class Checks {
         System.out.println("OK: air grip, tail release/rejoin, unlimited hold, pooled CPS, exhaustion, slip and depth boost");
     }
 
+    static void hotbar() {
+        for (int percent:new int[]{0,44,45,70,71,84,85,100}) {
+            var meter=QteMeter.dab(percent,27,2);
+            assert (meter.accent()==QteMeter.MINT)==(percent>=45 && percent<=70);
+            assert (meter.accent()==QteMeter.CORAL)==(percent>=85);
+            var text=new StringBuilder();
+            meter.hotbar((part,color)->text.append(part));
+            assert text.toString().contains("45–70%") && text.toString().contains("1,4 с") && text.toString().contains("×2");
+            assert text.chars().filter(c->c=='█').count()==1 && text.chars().filter(c->c=='▌').count()==19;
+        }
+        var fast=QteMeter.lift(new ChainWire(LIFT,0,0,67,10,10,4,HUD,List.of(1,2,3,4)));
+        var slow=QteMeter.lift(new ChainWire(LIFT,0,0,60,8,10,3,HUD,List.of(1,2,3,4)));
+        assert fast.accent()==QteMeter.MINT && slow.accent()==QteMeter.CORAL;
+        assert slow.detail().contains("8/10 CPS") && slow.detail().contains("ты 3") && slow.title().contains("60%");
+        assert !slow.detail().contains(" с");
+        System.out.println("OK: hotbar QTE target, overload threshold, timing and live team contribution");
+    }
+
     // Forward-transform the arm cuboid's actual end face, including the slim-skin pivot offset.
     static double[] palm(ChainAnim.Feet feet,ChainAnim.Pose pose,boolean left,boolean slim) {
         var arm=left ? pose.leftArm() : pose.rightArm();
@@ -311,8 +330,6 @@ class Checks {
         assert !DabAnim.Pose.ZERO.withTurn(1f).isZero();
         for (var kind : List.of(CoopWire.Kind.DAB_QTE, CoopWire.Kind.DAB_CLAP, CoopWire.Kind.DAB_OVERLOAD)) {
             assert DabAnim.turnsTowardPartner(kind);
-            assert DabAnim.faceWeight(kind, 0f)==0f && DabAnim.faceWeight(kind, 1f)==0f;
-            assert DabAnim.faceWeight(kind, .5f)>0f;
             for (boolean actor : new boolean[]{true, false}) {
                 assert DabAnim.pose(kind, 0f, 70, actor).isZero();
                 assert DabAnim.pose(kind, 1f, 70, actor).isZero();
@@ -327,7 +344,7 @@ class Checks {
         }
         for (var kind : List.of(CoopWire.Kind.REACH, CoopWire.Kind.REACH_DOWN, CoopWire.Kind.PULL,
                 CoopWire.Kind.REVIVE, CoopWire.Kind.SAVED)) {
-            assert !DabAnim.turnsTowardPartner(kind) && DabAnim.faceWeight(kind, .5f)==0f;
+            assert !DabAnim.turnsTowardPartner(kind);
         }
         for (var kind : List.of(CoopWire.Kind.STOP, CoopWire.Kind.BLEED, CoopWire.Kind.HELPING, CoopWire.Kind.HIDE)) {
             assert DabAnim.pose(kind, .5f, 70, true).isZero();
